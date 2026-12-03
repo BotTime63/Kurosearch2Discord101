@@ -16,7 +16,7 @@
 </script>
 
 <script lang="ts">
-	import { base } from '$app/paths';
+	import { resolve } from '$app/paths';
 
 	import PageGeneric from '#lib/components/pure/page-generic/PageGeneric.svelte';
 	import Version from '#lib/components/kurosearch/about-version/Version.svelte';
@@ -37,7 +37,7 @@
 		<ul>
 			{#each ROUTES as route}
 				<li>
-					<a href={`${base}${route}`}>
+					<a href={resolve(route.slice(1))}>
 						{route}
 					</a>
 				</li>
