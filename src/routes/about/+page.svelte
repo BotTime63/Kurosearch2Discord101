@@ -1,3 +1,4 @@
+
 <script lang="ts" module>
 	const getRoutes = () => {
 		const modules = import.meta.glob('/src/routes/**/+page.svelte');
@@ -15,6 +16,8 @@
 </script>
 
 <script lang="ts">
+	import { base } from '$app/paths';
+
 	import PageGeneric from '#lib/components/pure/page-generic/PageGeneric.svelte';
 	import Version from '#lib/components/kurosearch/about-version/Version.svelte';
 	import SectionH3 from '#lib/components/kurosearch/section-docs/SectionH3.svelte';
@@ -34,7 +37,7 @@
 		<ul>
 			{#each ROUTES as route}
 				<li>
-					<a href={route}>
+					<a href={`${base}${route}`}>
 						{route}
 					</a>
 				</li>
