@@ -1,3 +1,4 @@
+
 <script lang="ts">
 	import '#lib/logic/firebase/firebase';
 
@@ -217,7 +218,9 @@
 		<ApiCredentialInput />
 		<span>
 			How to get an API key? Check here:
-			<a href="/help#using-your-own-api-key">Documentation &gt; Using your own API key</a>
+			<a href={resolve('/help') + '#using-your-own-api-key'}>
+				Documentation &gt; Using your own API key
+			</a>
 		</span>
 	</Preference>
 	<Preference
