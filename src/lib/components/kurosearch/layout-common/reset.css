@@ -1,0 +1,54 @@
+@layer reset {
+	html {
+		padding: unset;
+	}
+
+	body, figure {
+		margin: unset;
+	}
+
+	ol,
+	ul {
+		margin-block: unset;
+		padding-left: unset;
+		list-style-type: none;
+	}
+
+	p,
+	h1,
+	h2,
+	h3,
+	h4,
+	h5,
+	h6 {
+		font-weight: unset;
+		margin-block: unset;
+	}
+
+	a {
+		text-decoration: unset;
+	}
+
+	button {
+		border: unset;
+		padding: unset;
+		background-color: unset;
+	}
+
+	dialog {
+		border: unset;
+	}
+
+	input {
+		border: unset;
+		color: unset;
+	}
+
+	select {
+		background: unset;
+		border: unset;
+	}
+	:disabled {
+		opacity: unset;
+	}
+}

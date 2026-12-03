@@ -1,0 +1,18 @@
+@media (pointer: fine) {
+	::-webkit-scrollbar {
+		transition: background-color var(--default-transition-behaviour);
+	}
+
+	::-webkit-scrollbar-track {
+		background: transparent;
+	}
+
+	::-webkit-scrollbar-thumb {
+		background: rgba(200, 200, 255, 0.11);
+		border-radius: var(--border-radius-full);
+	}
+
+	::-webkit-scrollbar-thumb:hover {
+		background: rgba(200, 200, 255, 0.22);
+	}
+}

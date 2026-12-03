@@ -1,0 +1,415 @@
+:root[data-accent='crimson'] {
+	--accent-color: crimson;
+	--h: 348;
+	--s: 83%;
+	--l: 47%;
+	--text-accent: #fff;
+	--hover-lighten: 20%;
+}
+
+:root[data-accent='hotpink'] {
+	--accent-color: hsl(330, 98%, 67%);
+	--h: 330;
+	--s: 100%;
+	--l: 60%;
+	--text-accent: #fff;
+	--hover-lighten: 10%;
+}
+
+:root[data-accent='lynx'] {
+	--accent-color: hsl(287, 83%, 84%);
+	--h: 287;
+	--s: 83%;
+	--l: 84%;
+	--text-accent: #000;
+	--hover-lighten: 10%;
+}
+
+:root[data-accent='purple'] {
+	--accent-color: #610030;
+	--h: 330;
+	--s: 100%;
+	--l: 19%;
+	--text-accent: #fff;
+	--hover-lighten: 10%;
+}
+
+:root[data-accent='white'] {
+	--accent-color: #e6e6e6;
+	--h: 0;
+	--s: 0%;
+	--l: 90%;
+	--text-accent: #000;
+	--hover-lighten: 20%;
+}
+
+:root[data-accent='black'] {
+	--accent-color: #000;
+	--h: 0;
+	--s: 0%;
+	--l: 0%;
+	--text-accent: #fff;
+	--hover-lighten: 20%;
+}
+
+:root[data-accent='green'] {
+	--accent-color: #56b44b;
+	--h: 114;
+	--s: 41%;
+	--l: 50%;
+	--text-accent: #fff;
+	--hover-lighten: 20%;
+}
+
+:root[data-theme='dark'] {
+	--background-0: #000000;
+	--background-1: #151520;
+	--background-2: #303040;
+	--background-3: #454560;
+	--background-disabled: #444;
+	--text: #aaa;
+	--text-highlight: #fff;
+	--text-muted: #777;
+	--text-disabled: #000;
+	color-scheme: dark;
+
+	/* Tag Types*/
+	--artist-background: #a223;
+	--artist-background-hover: #a228;
+	--character-background: #2a23;
+	--character-background-hover: #2a28;
+	--copyright-background: #b4b3;
+	--copyright-background-hover: #b4b8;
+	--metadata-background: #f823;
+	--metadata-background-hover: #f828;
+}
+
+:root[data-theme='light'] {
+	--background-0: #fff;
+	--background-1: #ddd;
+	--background-2: #bbb;
+	--background-3: #999;
+	--background-disabled: #bbb;
+	--text: #444;
+	--text-highlight: #000;
+	--text-muted: #888;
+	--text-disabled: #fff;
+
+	color-scheme: light;
+
+	/* Tag Types*/
+	--artist-background: #a228;
+	--artist-background-hover: #a22a;
+	--character-background: #2a28;
+	--character-background-hover: #2a2a;
+	--copyright-background: #b4b8;
+	--copyright-background-hover: #b4ba;
+	--metadata-background: #f828;
+	--metadata-background-hover: #f82a;
+}
+
+:root[data-theme='coffee'] {
+	--background-0: #191515;
+	--background-1: #3f3535;
+	--background-2: #655555;
+	--background-3: #8b7575;
+	--background-disabled: #444;
+	--text: #aaa;
+	--text-highlight: #fff;
+	--text-muted: #555;
+	--text-disabled: #000;
+	color-scheme: dark;
+
+	/* Tag Types*/
+	--artist-background: #a223;
+	--artist-background-hover: #a228;
+	--character-background: #2a23;
+	--character-background-hover: #2a28;
+	--copyright-background: #b4b3;
+	--copyright-background-hover: #b4b8;
+	--metadata-background: #f823;
+	--metadata-background-hover: #f828;
+}
+
+:root[data-theme='rule34'] {
+	--background-0: #aae5a4;
+	--background-1: #93c393;
+	--background-2: #7fb17e;
+	--background-3: #63a263;
+	--background-disabled: #bbb;
+	--text: #000;
+	--text-highlight: #000;
+	--text-muted: #888;
+	--text-link: #000099;
+	--text-disabled: #fff;
+	color-scheme: light;
+
+	/* Tag Types*/
+	--artist-background: #a228;
+	--artist-background-hover: #a22a;
+	--character-background: #2a28;
+	--character-background-hover: #2a2a;
+	--copyright-background: #b4b8;
+	--copyright-background-hover: #b4ba;
+	--metadata-background: #f828;
+	--metadata-background-hover: #f82a;
+}
+
+:root[data-theme='purple'] {
+	--background-0: #deb7ff;
+	--background-1: #c785ec;
+	--background-2: #a86add;
+	--background-3: #8549a7;
+	--background-disabled: #bbb;
+	--text: #000;
+	--text-highlight: #5f0030;
+	--text-muted: #372841;
+	--text-link: #000099;
+	--text-disabled: #fff;
+	color-scheme: light;
+
+	/* Tag Types*/
+	--artist-background: #a228;
+	--artist-background-hover: #a22a;
+	--character-background: #2a28;
+	--character-background-hover: #2a2a;
+	--copyright-background: #b4b8;
+	--copyright-background-hover: #b4ba;
+	--metadata-background: #f828;
+	--metadata-background-hover: #f82a;
+}
+
+:root {
+	/* Dimensions */
+	--line-height-small: 24px;
+	--line-height: 32px;
+	--box-height: 36px;
+	--line-height-large: 44px;
+	--huge-gap: 4rem;
+	--grid-gap: 1rem;
+	--small-gap: 0.5rem;
+	--tiny-gap: 4px;
+	--body-width: 800px;
+	--icon-size: 16px;
+
+	/* Rounding */
+	--border-radius-small: 5px;
+	--border-radius-large: 10px;
+	--border-radius-full: 100px;
+
+	/* Scrollbar */
+	--scrollbar-size: 6px;
+
+	/* Text */
+	--text-size-small: 12px;
+	--text-size: 14px;
+	--text-size-large: 16px;
+	--text-size-h1: 3.75rem;
+	--text-size-h2: 2.25em;
+	--text-size-h3: 1.5rem;
+
+	/* Transitions */
+	--default-transition-behaviour: 0.2s ease-out;
+
+	/* Links */
+	--text-link: #58a6ff;
+
+	/* Shadows */
+	--default-shadow: 0px 3px 10px 3px rgba(0, 0, 0, 0.75);
+
+	/* z-index */
+	--z-dialog: 999;
+	--z-scroll-up: 10;
+	--z-searchbar: 3;
+	--z-media-controls: 2;
+	--z-media: 1;
+
+	/* Accent */
+	--accent: hsl(var(--h), var(--s), var(--l));
+	--accent-light: hsl(var(--h), var(--s), calc(var(--l) + var(--hover-lighten)));
+
+	accent-color: var(--accent);
+	font-family: 'Roboto', sans-serif;
+	background-color: var(--background-0);
+}
+
+html {
+	color: var(--text);
+	background-color: var(--background-0);
+	font-size: var(--text-size);
+	transition: background var(--default-transition-behaviour);
+}
+
+/* Shapes */
+.mixin-circle {
+	contain: content;
+	width: var(--size);
+	height: var(--size);
+	border-radius: var(--size);
+}
+
+.mixin-tag-shape {
+	contain: content;
+	height: var(--line-height-small);
+	border-radius: var(--border-radius-small);
+}
+
+.mixin-shape-item {
+	contain: content;
+	height: var(--line-height);
+	border-radius: var(--border-radius-small);
+	padding-inline: var(--small-gap);
+}
+
+.mixin-shape-box {
+	contain: content;
+	height: var(--box-height);
+	border-radius: var(--border-radius-small);
+}
+
+.mixin-icon-text {
+	white-space: nowrap;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--tiny-gap);
+}
+
+/* Colors */
+.mixin-accent {
+	background-color: var(--accent);
+	color: var(--text-accent);
+}
+
+.mixin-invisible {
+	background-color: transparent;
+	color: var(--text);
+}
+
+.mixin-primary {
+	background-color: var(--background-1);
+	color: var(--text);
+}
+
+.mixin-secondary {
+	background-color: var(--background-2);
+	color: var(--text);
+}
+
+.mixin-shade {
+	color: white;
+	background-color: #0008;
+}
+
+.mixin-outline {
+	color: var(--text);
+	background-color: var(--background-0);
+	border: 2px solid var(--background-1);
+}
+
+:disabled {
+	background-color: var(--background-disabled);
+	color: var(--text-disabled);
+	cursor: not-allowed;
+
+	&::placeholder {
+		color: var(--text-disabled);
+	}
+}
+
+@media (hover: hover) {
+	.mixin-hover {
+		transition: all var(--default-transition-behaviour);
+
+		&:not(:disabled) {
+			&.mixin-accent {
+				&:hover {
+					background-color: var(--accent-light);
+				}
+
+				&:active {
+					background-color: var(--accent);
+				}
+			}
+
+			&.mixin-invisible {
+				&:hover {
+					background-color: var(--background-1);
+					color: var(--text-highlight);
+				}
+
+				&:active {
+					background-color: transparent;
+					color: var(--text-highlight);
+				}
+			}
+
+			&.mixin-primary {
+				&:hover {
+					background-color: var(--background-2);
+					color: var(--text-highlight);
+				}
+
+				&:active {
+					background-color: var(--background-1);
+					color: var(--text-highlight);
+				}
+			}
+
+			&.mixin-secondary {
+				&:hover {
+					background-color: var(--background-3);
+					color: var(--text-highlight);
+				}
+
+				&:active {
+					background-color: var(--background-2);
+					color: var(--text-highlight);
+				}
+			}
+
+			&.mixin-shade {
+				&:hover {
+					background-color: #222;
+				}
+
+				&:active {
+					background-color: #000;
+				}
+			}
+
+			&.mixin-outline {
+				&:hover {
+					border-color: var(--background-2);
+					color: var(--text-highlight);
+				}
+
+				&:active {
+					border-color: var(--background-1);
+					color: var(--text-highlight);
+				}
+			}
+		}
+	}
+}
+
+/* Animations */
+@keyframes sweep {
+	0% {
+		background: var(--background-1);
+	}
+	50% {
+		background: var(--background-2);
+	}
+	100% {
+		background: var(--background-1);
+	}
+}
+
+.loading-sweep {
+	color: transparent;
+	animation: sweep ease-in-out 3s infinite;
+
+	&.mixin-shape-item {
+		min-width: 100px;
+	}
+}
