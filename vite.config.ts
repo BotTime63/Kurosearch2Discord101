@@ -1,3 +1,4 @@
+
 import { sentrySvelteKit } from '@sentry/sveltekit/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vitest/config';
@@ -16,12 +17,13 @@ export default defineConfig(({ mode }) => {
 					})
 				]
 			: [];
+
 	return {
 		plugins: [
 			sveltekit({
 				adapter: adapterStatic({ strict: true }),
 				paths: {
-					base: ''
+					base: '/Kurosearch2Discord101'
 				},
 				appDir: 'app',
 				version: {
@@ -38,7 +40,7 @@ export default defineConfig(({ mode }) => {
 							'https://apis.google.com',
 							'https://www.googletagmanager.com',
 							'https://accounts.google.com/gsi/client',
-							'sha256-pTmTJ6+DVlqs0UGB55hsliAwnxZn1WdjWP7thCFcr+A=' // INIT: theme
+							'sha256-pTmTJ6+DVlqs0UGB55hsliAwnxZn1WdjWP7thCFcr+A='
 						],
 						'connect-src': [
 							'self',
