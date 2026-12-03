@@ -30,7 +30,7 @@
 </script>
 
 <div class="info">
-	<img src="/favicon.svg" alt="kuroseach logo" />
+	<img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="kuroseach logo" />
 	<h2>kurosearch</h2>
 	<span>
 		Version: {version}
