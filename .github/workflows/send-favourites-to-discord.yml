@@ -1,0 +1,36 @@
+
+name: Send Favourites to Discord
+
+on:
+  schedule:
+    - cron: '0 */5 * * *'
+
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: favourites-data-main
+  cancel-in-progress: false
+
+jobs:
+  send-favourites:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Send queued favourites to Discord
+        run: node scripts/send-favourites-to-discord.js
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
