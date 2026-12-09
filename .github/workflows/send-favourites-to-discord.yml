@@ -6,6 +6,12 @@ on:
     - cron: '0 */5 * * *'
 
   workflow_dispatch:
+    inputs:
+      simulate_failure_after_metadata:
+        description: 'Test retry checkpointing (intentionally stop after metadata)'
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -34,3 +40,4 @@ jobs:
         env:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           DISCORD_CHANNEL_ID: ${{ secrets.DISCORD_CHANNEL_ID }}
+          SIMULATE_FAILURE_AFTER_METADATA: ${{ inputs.simulate_failure_after_metadata || false }}
