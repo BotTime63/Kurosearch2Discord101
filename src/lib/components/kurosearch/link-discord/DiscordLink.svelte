@@ -3,6 +3,6 @@
 	import DiscordIcon from './DiscordIcon.svelte';
 </script>
 
-<IconLink title="Discord Server" href="https://discord.gg/yyJFG5PVBZ" newtab>
+<IconLink title="Discord Server" href="https://discord.com/channels/889648587993137202/1577198681772400720" newtab>
 	<DiscordIcon />
 </IconLink>
