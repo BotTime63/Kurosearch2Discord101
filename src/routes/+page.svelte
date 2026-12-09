@@ -188,6 +188,7 @@
 <LayoutMobile>
 	<LynxMain />
 	<KurosearchTitle />
+
 	<search aria-label="Manage Tags and Search">
 		<Searchbar fetchSuggestions={fetchCombinedSuggestions} onpick={activateSuggestion} />
 
@@ -288,12 +289,15 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--grid-gap);
+		min-width: 0;
 	}
 
 	#results {
 		display: flex;
 		flex-direction: column;
 		gap: var(--small-gap);
+		min-width: 0;
+		width: 100%;
 	}
 
 	search {
@@ -301,31 +305,51 @@
 		flex-direction: column;
 		align-items: center;
 		gap: var(--grid-gap);
-		padding-inline: var(--small-gap);
+		width: 100%;
+		min-width: 0;
+		box-sizing: border-box;
+		padding-inline: clamp(10px, 3vw, 16px);
 	}
 
 	.search-actions {
 		display: flex;
-		align-items: center;
+		align-items: stretch;
 		justify-content: center;
-		gap: var(--small-gap);
+		gap: 10px;
+		width: 100%;
+		max-width: 560px;
+	}
+
+	.search-actions :global(#btn-search) {
+		flex: 1;
+		min-width: 0;
+		min-height: 44px;
 	}
 
 	.quick-action {
 		display: flex;
+		flex: 0 0 44px;
 		align-items: center;
 		justify-content: center;
-		width: 36px;
-		height: 36px;
+		width: 44px;
+		min-width: 44px;
+		height: 44px;
+		min-height: 44px;
+		padding: 0;
+		border: 1px solid var(--background-2);
 		border-radius: var(--border-radius-small);
 		background: var(--background-1);
-		color: var(--text-color);
-		font-size: 17px;
+		color: var(--text);
+		font-size: 18px;
 		cursor: pointer;
-		transition: background 0.15s ease;
+		-webkit-tap-highlight-color: transparent;
+		transition:
+			background 0.15s ease,
+			transform 0.1s ease;
 	}
 
-	.quick-action:hover:not(:disabled) {
+	.quick-action:active:not(:disabled) {
+		transform: scale(0.96);
 		background: var(--background-2);
 	}
 
@@ -340,20 +364,30 @@
 	}
 
 	.action-message {
-		margin: 0;
-		font-size: var(--text-size-small);
-		text-align: center;
-		opacity: 0.8;
-	}
-
-	.discord-status {
-		width: min(100%, 420px);
+		width: 100%;
+		max-width: 560px;
 		box-sizing: border-box;
-		padding: 10px 12px;
-		border: 1px solid var(--background-2);
+		margin: 0;
+		padding: 8px 10px;
 		border-radius: var(--border-radius-small);
 		background: var(--background-1);
 		font-size: var(--text-size-small);
+		line-height: 1.5;
+		text-align: center;
+		overflow-wrap: anywhere;
+	}
+
+	.discord-status {
+		width: 100%;
+		max-width: 560px;
+		min-width: 0;
+		box-sizing: border-box;
+		padding: 12px;
+		border: 1px solid var(--background-2);
+		border-radius: var(--border-radius-large);
+		background: var(--background-1);
+		font-size: var(--text-size-small);
+		line-height: 1.5;
 	}
 
 	.discord-status-heading {
@@ -361,19 +395,29 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 10px;
-		margin-bottom: 6px;
+		margin-bottom: 8px;
+	}
+
+	.discord-status-heading strong {
+		font-size: var(--text-size-large);
 	}
 
 	.discord-status p {
-		margin: 4px 0;
+		margin: 6px 0;
+		overflow-wrap: anywhere;
+	}
+
+	.discord-status p strong {
 		overflow-wrap: anywhere;
 	}
 
 	.status-label {
-		padding: 2px 7px;
-		border-radius: 10px;
+		flex-shrink: 0;
+		padding: 4px 9px;
+		border-radius: var(--border-radius-full);
 		background: var(--background-2);
 		font-size: 0.85em;
+		font-weight: 600;
 	}
 
 	.status-running {
@@ -389,6 +433,42 @@
 	}
 
 	.discord-status-message {
-		opacity: 0.75;
+		padding-top: 6px;
+		border-top: 1px solid var(--background-2);
+		opacity: 0.8;
+	}
+
+	/* Prevent iOS Safari from zooming when the search input is focused. */
+	search :global(input) {
+		font-size: 16px;
+	}
+
+	@media (max-width: 480px) {
+		:global(main) {
+			gap: 14px;
+		}
+
+		search {
+			gap: 12px;
+			padding-inline: 10px;
+		}
+
+		.search-actions {
+			gap: 8px;
+		}
+
+		.discord-status {
+			padding: 11px;
+		}
+
+		#results {
+			gap: 8px;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.quick-action {
+			transition: none;
+		}
 	}
 </style>
