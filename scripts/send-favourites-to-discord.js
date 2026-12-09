@@ -1,16 +1,15 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 
 const botToken = process.env.DISCORD_BOT_TOKEN;
 const channelId = process.env.DISCORD_CHANNEL_ID;
 
-const dataFile = path.join(
-  process.cwd(),
-  'data',
-  'favourites.json'
-);
+const dataDirectory = path.join(process.cwd(), 'data');
+const dataFile = path.join(dataDirectory, 'favourites.json');
+const statusFile = path.join(dataDirectory, 'discord-status.json');
 
 const discordUrl =
   `https://discord.com/api/v10/channels/${channelId}/messages`;
@@ -21,12 +20,44 @@ function fail(message) {
   throw new Error(message);
 }
 
+function loadStatus() {
+  if (!fs.existsSync(statusFile)) {
+    return {
+      status: 'idle',
+      queue_count: 0,
+      last_attempt_at: null,
+      last_success_at: null,
+      last_message: 'No Discord send has been recorded yet.',
+      failed_post_id: null,
+      completed_posts: 0
+    };
+  }
+
+  return JSON.parse(fs.readFileSync(statusFile, 'utf8'));
+}
+
+let status = loadStatus();
+
 function saveFavourites(favourites) {
   fs.writeFileSync(
     dataFile,
     JSON.stringify(favourites, null, 2) + '\n',
     'utf8'
   );
+}
+
+function saveStatus() {
+  fs.writeFileSync(
+    statusFile,
+    JSON.stringify(status, null, 2) + '\n',
+    'utf8'
+  );
+}
+
+function saveState(favourites) {
+  status.queue_count = favourites.length;
+  saveFavourites(favourites);
+  saveStatus();
 }
 
 function getLinks(post) {
@@ -38,10 +69,8 @@ function getLinks(post) {
     post.file_url
   ];
 
-  // Always include the official Kurosearch post.
   links.unshift(`https://kurosearch.com/post?id=${post.id}`);
 
-  // Remove duplicates and invalid URLs.
   return [...new Set(links.filter((value) => {
     if (typeof value !== 'string') return false;
 
@@ -60,7 +89,6 @@ function makePostMessage(post) {
       ? post.metadata
       : {};
 
-  // Generate once and keep the number in the queue for retries.
   if (
     !Number.isInteger(metadata.random_number) ||
     metadata.random_number < 1 ||
@@ -79,7 +107,6 @@ function makePostMessage(post) {
     `Score: ${metadata.score ?? 'Unknown'}`
   ];
 
-  // Only show the rating when one is actually available.
   if (
     metadata.rating &&
     String(metadata.rating).toLowerCase() !== 'unknown'
@@ -111,7 +138,6 @@ async function sendDiscordMessage(content) {
     fail('A Discord message exceeded the 2000-character limit.');
   }
 
-  // Retry Discord rate limits.
   for (let attempt = 1; attempt <= 6; attempt++) {
     const response = await fetch(discordUrl, {
       method: 'POST',
@@ -147,12 +173,47 @@ async function sendDiscordMessage(content) {
 
     const errorText = await response.text();
 
-    fail(
-      `Discord returned ${response.status}: ${errorText}`
-    );
+    fail(`Discord returned ${response.status}: ${errorText}`);
   }
 
   fail('Discord rate limit retries exceeded.');
+}
+
+function getFingerprint(post, message, links) {
+  const content = JSON.stringify({
+    id: post.id,
+    message,
+    links
+  });
+
+  return createHash('sha256')
+    .update(content)
+    .digest('hex');
+}
+
+function prepareDelivery(post, message, links) {
+  const fingerprint = getFingerprint(post, message, links);
+  const existing = post.discord_delivery;
+
+  if (
+    !existing ||
+    existing.fingerprint !== fingerprint
+  ) {
+    post.discord_delivery = {
+      fingerprint,
+      metadata_sent: false,
+      sent_links: [],
+      separator_sent: false
+    };
+  }
+
+  const delivery = post.discord_delivery;
+
+  if (!Array.isArray(delivery.sent_links)) {
+    delivery.sent_links = [];
+  }
+
+  return delivery;
 }
 
 function commitQueueChanges() {
@@ -168,7 +229,11 @@ function commitQueueChanges() {
     '41898282+github-actions[bot]@users.noreply.github.com'
   ]);
 
-  execFileSync('git', ['add', 'data/favourites.json']);
+  execFileSync('git', [
+    'add',
+    'data/favourites.json',
+    'data/discord-status.json'
+  ]);
 
   const changes = spawnSync('git', [
     'diff',
@@ -177,7 +242,7 @@ function commitQueueChanges() {
   ]);
 
   if (changes.status === 0) {
-    console.log('No queue changes to commit.');
+    console.log('No queue or status changes to commit.');
     return;
   }
 
@@ -188,43 +253,58 @@ function commitQueueChanges() {
   execFileSync('git', [
     'commit',
     '-m',
-    'Remove successfully sent Discord favourites'
+    'Update Discord delivery status and queue'
   ]);
 
   execFileSync('git', ['push', 'origin', 'HEAD:main']);
 
-  console.log('Updated favourites.json on GitHub.');
+  console.log('Updated Discord status and queue on GitHub.');
 }
 
 async function main() {
-  if (!botToken || !channelId) {
-    fail('Missing Discord bot token or channel ID secret.');
-  }
-
-  if (!fs.existsSync(dataFile)) {
-    console.log('No favourites.json file found.');
-    return;
-  }
-
-  let favourites = JSON.parse(
-    fs.readFileSync(dataFile, 'utf8')
-  );
-
-  if (!Array.isArray(favourites)) {
-    fail('favourites.json must contain a JSON array.');
-  }
-
-  if (favourites.length === 0) {
-    console.log('No favourites waiting to be sent.');
-    return;
-  }
-
-  console.log(`Found ${favourites.length} queued favourites.`);
-
-  let completedCount = 0;
-  let previousPostSent = false;
+  let favourites = [];
 
   try {
+    if (!botToken || !channelId) {
+      fail('Missing Discord bot token or channel ID secret.');
+    }
+
+    if (fs.existsSync(dataFile)) {
+      favourites = JSON.parse(
+        fs.readFileSync(dataFile, 'utf8')
+      );
+    }
+
+    if (!Array.isArray(favourites)) {
+      fail('favourites.json must contain a JSON array.');
+    }
+
+    status = {
+      ...status,
+      status: 'running',
+      queue_count: favourites.length,
+      last_attempt_at: new Date().toISOString(),
+      last_message: 'Discord sending is in progress.',
+      failed_post_id: null,
+      completed_posts: 0
+    };
+
+    saveState(favourites);
+
+    if (favourites.length === 0) {
+      status.status = 'success';
+      status.last_message = 'No favourites waiting to be sent.';
+      saveState(favourites);
+
+      console.log('No favourites waiting to be sent.');
+      return;
+    }
+
+    console.log(`Found ${favourites.length} queued favourites.`);
+
+    let completedCount = 0;
+    let previousPostSent = false;
+
     while (favourites.length > 0) {
       const post = favourites[0];
 
@@ -232,57 +312,99 @@ async function main() {
         fail('Found a favourite with a missing post ID.');
       }
 
-      // Separate different posts with their own Discord message.
-      if (previousPostSent) {
-        await sendDiscordMessage(separator);
-      }
+      console.log(`Preparing Kurosearch post ${post.id}...`);
 
-      console.log(`Sending Kurosearch post ${post.id}...`);
-
-      // Save the random number before attempting delivery.
-      const metadata = post.metadata ?? {};
-      if (
-        !Number.isInteger(metadata.random_number) ||
-        metadata.random_number < 1 ||
-        metadata.random_number > 999
-      ) {
-        metadata.random_number =
-          Math.floor(Math.random() * 999) + 1;
-        post.metadata = metadata;
-      }
-
-      saveFavourites(favourites);
-
-      // Send searchable information first.
-      await sendDiscordMessage(makePostMessage(post));
-
-      // Send every URL as its own separate Discord message.
+      const message = makePostMessage(post);
       const links = getLinks(post);
+      const delivery = prepareDelivery(post, message, links);
 
-      for (const link of links) {
-        await sendDiscordMessage(link);
+      // Save the checkpoint structure before sending anything.
+      saveState(favourites);
+
+      // Send a separator only when needed.
+      // Its checkpoint prevents duplicate separators after a failure.
+      if (previousPostSent && !delivery.separator_sent) {
+        await sendDiscordMessage(separator);
+
+        delivery.separator_sent = true;
+        saveState(favourites);
       }
 
-      // Remove only after every message for this post succeeded.
+      // Send metadata only if Discord has not already accepted it.
+      if (!delivery.metadata_sent) {
+        await sendDiscordMessage(message);
+
+        delivery.metadata_sent = true;
+        saveState(favourites);
+
+        console.log(`Metadata sent for post ${post.id}.`);
+      }
+
+      // Send only URLs that have not already succeeded.
+      for (const link of links) {
+        if (delivery.sent_links.includes(link)) {
+          continue;
+        }
+
+        await sendDiscordMessage(link);
+
+        delivery.sent_links.push(link);
+        saveState(favourites);
+
+        console.log(`URL sent for post ${post.id}.`);
+      }
+
+      // All messages succeeded. Remove the favourite.
       favourites.shift();
-      saveFavourites(favourites);
 
       completedCount++;
+
+      status.completed_posts = completedCount;
+      status.last_success_at = new Date().toISOString();
+      status.last_message =
+        `Post ${post.id} sent successfully.`;
+
+      status.failed_post_id = null;
+
+      saveState(favourites);
+
       previousPostSent = true;
 
       console.log(
-        `Post ${post.id} sent successfully. ${favourites.length} remaining.`
+        `Post ${post.id} completed. ${favourites.length} remaining.`
       );
     }
+
+    status.status = 'success';
+    status.last_message =
+      `Successfully sent ${completedCount} favourites.`;
+
+    status.failed_post_id = null;
+
+    saveState(favourites);
+
+    console.log(
+      `Finished. Successfully sent ${completedCount} posts.`
+    );
   } catch (error) {
     console.error('Discord sending stopped:', error.message);
+
+    status.status = 'failure';
+    status.queue_count = favourites.length;
+    status.last_message = String(error.message);
+    status.completed_posts =
+      status.completed_posts || 0;
+
+    if (favourites.length > 0) {
+      status.failed_post_id = favourites[0]?.id ?? null;
+    }
+
+    saveState(favourites);
+
     throw error;
   } finally {
-    // Preserve completed removals even if a later post fails.
     commitQueueChanges();
   }
-
-  console.log(`Finished. Successfully sent ${completedCount} posts.`);
 }
 
 main().catch((error) => {
