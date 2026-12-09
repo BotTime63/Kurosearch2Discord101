@@ -6,6 +6,8 @@ import { execFileSync, spawnSync } from 'node:child_process';
 const operation = process.env.OPERATION;
 const postId = process.env.POST_ID;
 const fileUrl = process.env.FILE_URL;
+const linksJson = process.env.LINKS_JSON;
+const filesJson = process.env.FILES_JSON;
 
 const dataDirectory = path.join(process.cwd(), 'data');
 const dataFile = path.join(dataDirectory, 'favourites.json');
@@ -13,6 +15,15 @@ const dataFile = path.join(dataDirectory, 'favourites.json');
 function fail(message) {
 	console.error(message);
 	process.exit(1);
+}
+
+function isValidHttpUrl(value) {
+	try {
+		const url = new URL(value);
+		return url.protocol === 'http:' || url.protocol === 'https:';
+	} catch {
+		return false;
+	}
 }
 
 // Validate operation.
@@ -25,16 +36,33 @@ if (!postId || !/^\d+$/.test(postId)) {
 	fail('Invalid or missing post ID.');
 }
 
-// Validate URL when adding a favourite.
-if (operation === 'add') {
-	try {
-		const url = new URL(fileUrl);
+// Parse and validate the additional information when adding.
+let links = [];
+let files = {};
 
-		if (!['http:', 'https:'].includes(url.protocol)) {
-			fail('Only HTTP and HTTPS URLs are allowed.');
-		}
-	} catch {
+if (operation === 'add') {
+	if (!isValidHttpUrl(fileUrl)) {
 		fail('Invalid or missing file URL.');
+	}
+
+	try {
+		links = JSON.parse(linksJson);
+		files = JSON.parse(filesJson);
+	} catch {
+		fail('Could not parse links or files JSON.');
+	}
+
+	if (!Array.isArray(links) || !links.every(isValidHttpUrl)) {
+		fail('Links must be an array of valid HTTP or HTTPS URLs.');
+	}
+
+	if (
+		typeof files !== 'object' ||
+		files === null ||
+		Array.isArray(files) ||
+		!Object.values(files).every(isValidHttpUrl)
+	) {
+		fail('Files must be an object containing valid HTTP or HTTPS URLs.');
 	}
 }
 
@@ -64,7 +92,8 @@ if (operation === 'add') {
 
 	const favourite = {
 		id: Number(postId),
-		file_url: fileUrl
+		links,
+		files
 	};
 
 	if (existingIndex === -1) {
