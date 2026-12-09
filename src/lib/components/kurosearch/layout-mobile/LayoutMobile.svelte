@@ -1,3 +1,4 @@
+
 <script lang="ts">
 	import { page } from '$app/state';
 	import FooterMobile from '#lib/components/kurosearch/footer/FooterMobile.svelte';
@@ -27,8 +28,11 @@
 <style>
 	main {
 		width: 100%;
+		min-width: 0;
 		flex-grow: 1;
 		max-width: var(--body-width);
+		box-sizing: border-box;
+		margin-inline: auto;
 	}
 
 	main.extra-wide {
