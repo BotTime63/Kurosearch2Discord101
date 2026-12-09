@@ -1,0 +1,46 @@
+
+name: Update Kurosearch Favourites
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: "Add or remove a favourite"
+        required: true
+        type: choice
+        options:
+          - add
+          - remove
+      post_id:
+        description: "Kurosearch post ID"
+        required: true
+        type: string
+      file_url:
+        description: "Kurosearch post file URL"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  update-favourites:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Update favourites JSON
+        run: node scripts/update-favourites.js
+        env:
+          OPERATION: ${{ inputs.operation }}
+          POST_ID: ${{ inputs.post_id }}
+          FILE_URL: ${{ inputs.file_url }}
