@@ -1,3 +1,4 @@
+
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import { resolve } from '$app/paths';
@@ -38,10 +39,21 @@
 </IconLink>
 
 <style>
+	:global(a) {
+		min-width: 44px;
+		min-height: 44px;
+		box-sizing: border-box;
+	}
+
 	img,
 	i {
 		width: var(--icon-size);
 		height: var(--icon-size);
 		border-radius: 8px;
+	}
+
+	img {
+		display: block;
+		object-fit: cover;
 	}
 </style>
