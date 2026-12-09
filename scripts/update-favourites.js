@@ -27,17 +27,14 @@ function isValidHttpUrl(value) {
   }
 }
 
-// Validate operation.
 if (!['add', 'remove'].includes(operation)) {
   fail('Invalid operation. Use add or remove.');
 }
 
-// Validate post ID.
 if (!postId || !/^\d+$/.test(postId)) {
   fail('Invalid or missing post ID.');
 }
 
-// Parse and validate additional information when adding.
 let links = [];
 let files = {};
 let metadata = {};
@@ -77,10 +74,8 @@ if (operation === 'add') {
   }
 }
 
-// Create data folder if it does not exist.
 fs.mkdirSync(dataDirectory, { recursive: true });
 
-// Load existing favourites.
 let favourites = [];
 
 if (fs.existsSync(dataFile)) {
@@ -95,18 +90,30 @@ if (fs.existsSync(dataFile)) {
   }
 }
 
-// Add or remove the post.
 if (operation === 'add') {
   const existingIndex = favourites.findIndex(
     (item) => String(item.id) === postId
   );
 
+  const existingFavourite =
+    existingIndex === -1 ? null : favourites[existingIndex];
+
   const favourite = {
     id: Number(postId),
     links,
     files,
-    metadata
+    metadata: {
+      ...metadata,
+      ...(Number.isInteger(existingFavourite?.metadata?.random_number)
+        ? { random_number: existingFavourite.metadata.random_number }
+        : {})
+    }
   };
+
+  // Preserve Discord delivery checkpoints for the sender to validate.
+  if (existingFavourite?.discord_delivery) {
+    favourite.discord_delivery = existingFavourite.discord_delivery;
+  }
 
   if (existingIndex === -1) {
     favourites.push(favourite);
@@ -129,7 +136,6 @@ if (operation === 'add') {
   }
 }
 
-// Save JSON file.
 fs.writeFileSync(
   dataFile,
   JSON.stringify(favourites, null, 2) + '\n',
@@ -138,7 +144,6 @@ fs.writeFileSync(
 
 console.log(`Total favourites: ${favourites.length}`);
 
-// Configure Git identity.
 execFileSync('git', ['config', 'user.name', 'github-actions[bot]']);
 
 execFileSync('git', [
@@ -147,10 +152,8 @@ execFileSync('git', [
   '41898282+github-actions[bot]@users.noreply.github.com'
 ]);
 
-// Stage the updated JSON file.
 execFileSync('git', ['add', 'data/favourites.json']);
 
-// Check whether there are changes to commit.
 const changes = spawnSync('git', ['diff', '--cached', '--quiet']);
 
 if (changes.status === 0) {
