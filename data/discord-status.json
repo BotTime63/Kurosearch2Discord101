@@ -1,10 +1,9 @@
-
 {
-  "status": "idle",
+  "status": "success",
   "queue_count": 0,
-  "last_attempt_at": null,
-  "last_success_at": null,
-  "last_message": "No Discord send has been recorded yet.",
+  "last_attempt_at": "2026-12-09T23:31:04.905Z",
+  "last_success_at": "2026-12-09T23:31:15.669Z",
+  "last_message": "Successfully sent 2 favourites.",
   "failed_post_id": null,
-  "completed_posts": 0
+  "completed_posts": 2
 }
