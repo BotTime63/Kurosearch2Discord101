@@ -7,6 +7,9 @@ import { execFileSync, spawnSync } from 'node:child_process';
 const botToken = process.env.DISCORD_BOT_TOKEN;
 const channelId = process.env.DISCORD_CHANNEL_ID;
 
+const simulateFailureAfterMetadata =
+  process.env.SIMULATE_FAILURE_AFTER_METADATA === 'true';
+
 const dataDirectory = path.join(process.cwd(), 'data');
 const dataFile = path.join(dataDirectory, 'favourites.json');
 const statusFile = path.join(dataDirectory, 'discord-status.json');
@@ -344,6 +347,11 @@ async function main() {
         saveState(favourites);
 
         console.log(`Metadata sent for post ${post.id}.`);
+
+        // Controlled test: fail after metadata is safely checkpointed.
+        if (simulateFailureAfterMetadata) {
+          fail('TEST: Simulated failure after metadata checkpoint.');
+        }
       }
 
       // Send only URLs that have not already succeeded.
