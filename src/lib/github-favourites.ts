@@ -7,7 +7,14 @@ type FavouriteOperation = 'add' | 'remove';
 
 type FavouritePost = Pick<
   kurosearch.Post,
-  'id' | 'file_url' | 'sample_url' | 'preview_url' | 'source'
+  | 'id'
+  | 'file_url'
+  | 'sample_url'
+  | 'preview_url'
+  | 'source'
+  | 'score'
+  | 'rating'
+  | 'tags'
 >;
 
 export async function syncFavouriteWithGitHub(
@@ -27,7 +34,7 @@ export async function syncFavouriteWithGitHub(
     githubToken = enteredToken.trim();
   }
 
-  // Build the same Links URLs displayed by Kurosearch.
+  // Build the Links URLs displayed by Kurosearch.
   const links = getSourcesForPost(post).map((link) => link.toString());
 
   // Always use the official Kurosearch website for post links.
@@ -38,6 +45,41 @@ export async function syncFavouriteWithGitHub(
     original: post.file_url,
     sample: post.sample_url,
     preview: post.preview_url
+  };
+
+  // Organize useful post information for Discord.
+  const tags = post.tags ?? [];
+
+  const artists = tags
+    .filter((tag) => tag.type === 'artist')
+    .map((tag) => tag.name)
+    .slice(0, 5);
+
+  const characters = tags
+    .filter((tag) => tag.type === 'character')
+    .map((tag) => tag.name)
+    .slice(0, 5);
+
+  const copyrights = tags
+    .filter((tag) => tag.type === 'copyright')
+    .map((tag) => tag.name)
+    .slice(0, 5);
+
+  const generalTags = tags
+    .filter((tag) => tag.type === 'tag' || tag.type === 'general')
+    .map((tag) => tag.name)
+    .slice(0, 8);
+
+  const metadata = {
+    title:
+      [...copyrights, ...characters].join(' · ') ||
+      `Kurosearch Post ${post.id}`,
+    score: post.score,
+    rating: post.rating,
+    artists,
+    characters,
+    copyrights,
+    tags: generalTags
   };
 
   const response = await fetch(
@@ -57,7 +99,8 @@ export async function syncFavouriteWithGitHub(
           post_id: String(post.id),
           file_url: post.file_url,
           links_json: JSON.stringify(links),
-          files_json: JSON.stringify(files)
+          files_json: JSON.stringify(files),
+          metadata_json: JSON.stringify(metadata)
         }
       })
     }
