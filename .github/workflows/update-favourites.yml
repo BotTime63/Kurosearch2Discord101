@@ -32,6 +32,12 @@ on:
         required: true
         type: string
 
+      metadata_json:
+        description: "Post metadata for Discord"
+        required: false
+        default: "{}"
+        type: string
+
 permissions:
   contents: write
 
@@ -58,3 +64,4 @@ jobs:
           FILE_URL: ${{ inputs.file_url }}
           LINKS_JSON: ${{ inputs.links_json }}
           FILES_JSON: ${{ inputs.files_json }}
+          METADATA_JSON: ${{ inputs.metadata_json }}
