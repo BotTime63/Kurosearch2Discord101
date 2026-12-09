@@ -11,12 +11,24 @@ on:
         options:
           - add
           - remove
+
       post_id:
         description: "Kurosearch post ID"
         required: true
         type: string
+
       file_url:
         description: "Kurosearch post file URL"
+        required: true
+        type: string
+
+      links_json:
+        description: "JSON array containing all post links"
+        required: true
+        type: string
+
+      files_json:
+        description: "JSON object containing post file URLs"
         required: true
         type: string
 
@@ -44,3 +56,5 @@ jobs:
           OPERATION: ${{ inputs.operation }}
           POST_ID: ${{ inputs.post_id }}
           FILE_URL: ${{ inputs.file_url }}
+          LINKS_JSON: ${{ inputs.links_json }}
+          FILES_JSON: ${{ inputs.files_json }}
