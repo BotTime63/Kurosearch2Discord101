@@ -29,7 +29,8 @@ function loadStatus() {
       last_success_at: null,
       last_message: 'No Discord send has been recorded yet.',
       failed_post_id: null,
-      completed_posts: 0
+      completed_posts: 0,
+      previous_post_completed: false
     };
   }
 
@@ -37,6 +38,10 @@ function loadStatus() {
 }
 
 let status = loadStatus();
+
+if (typeof status.previous_post_completed !== 'boolean') {
+  status.previous_post_completed = false;
+}
 
 function saveFavourites(favourites) {
   fs.writeFileSync(
@@ -303,7 +308,6 @@ async function main() {
     console.log(`Found ${favourites.length} queued favourites.`);
 
     let completedCount = 0;
-    let previousPostSent = false;
 
     while (favourites.length > 0) {
       const post = favourites[0];
@@ -321,9 +325,11 @@ async function main() {
       // Save the checkpoint structure before sending anything.
       saveState(favourites);
 
-      // Send a separator only when needed.
-      // Its checkpoint prevents duplicate separators after a failure.
-      if (previousPostSent && !delivery.separator_sent) {
+      // Persistent separator checkpoint across workflow runs.
+      if (
+        status.previous_post_completed &&
+        !delivery.separator_sent
+      ) {
         await sendDiscordMessage(separator);
 
         delivery.separator_sent = true;
@@ -365,10 +371,9 @@ async function main() {
         `Post ${post.id} sent successfully.`;
 
       status.failed_post_id = null;
+      status.previous_post_completed = true;
 
       saveState(favourites);
-
-      previousPostSent = true;
 
       console.log(
         `Post ${post.id} completed. ${favourites.length} remaining.`
