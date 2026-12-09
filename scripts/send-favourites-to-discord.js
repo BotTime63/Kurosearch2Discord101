@@ -73,12 +73,19 @@ function makePostMessage(post) {
   }
 
   const lines = [
-    `**Kurosearch Favourite #${metadata.random_number}**`,
-    `Post ID: ${post.id}`,
+    `**${metadata.random_number}**`,
+    `**${post.id}**`,
     `Title: ${metadata.title || `Kurosearch Post ${post.id}`}`,
-    `Score: ${metadata.score ?? 'Unknown'}`,
-    `Rating: ${metadata.rating ?? 'Unknown'}`
+    `Score: ${metadata.score ?? 'Unknown'}`
   ];
+
+  // Only show the rating when one is actually available.
+  if (
+    metadata.rating &&
+    String(metadata.rating).toLowerCase() !== 'unknown'
+  ) {
+    lines.push(`Rating: ${metadata.rating}`);
+  }
 
   if (metadata.artists?.length) {
     lines.push(`Artists: ${metadata.artists.join(', ')}`);
@@ -249,17 +256,11 @@ async function main() {
       // Send searchable information first.
       await sendDiscordMessage(makePostMessage(post));
 
-      // Send no more than three links in each message.
+      // Send every URL as its own separate Discord message.
       const links = getLinks(post);
 
-      for (let i = 0; i < links.length; i += 3) {
-        const batch = links.slice(i, i + 3);
-
-        const content = batch
-          .map((link, index) => `${index + 1}. ${link}`)
-          .join('\n');
-
-        await sendDiscordMessage(content);
+      for (const link of links) {
+        await sendDiscordMessage(link);
       }
 
       // Remove only after every message for this post succeeded.
