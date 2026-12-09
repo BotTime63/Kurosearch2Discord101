@@ -1,3 +1,4 @@
+
 <script lang="ts" module>
 	import LinkKofi from './LinkKofi.svelte';
 	import LinkSearch from './LinkSearch.svelte';
@@ -26,8 +27,12 @@
 		display: flex;
 		width: 100%;
 		max-width: var(--body-width);
+		min-width: 0;
+		box-sizing: border-box;
 		padding: var(--grid-gap);
 		gap: 8px;
+		margin-inline: auto;
+		align-items: center;
 	}
 
 	nav {
@@ -36,5 +41,6 @@
 
 	div {
 		flex-grow: 1;
+		min-width: 0;
 	}
 </style>
