@@ -1,6 +1,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
 
 const operation = process.env.OPERATION;
 const postId = process.env.POST_ID;
@@ -14,17 +15,17 @@ function fail(message) {
 	process.exit(1);
 }
 
-// Validate the requested operation.
+// Validate operation.
 if (!['add', 'remove'].includes(operation)) {
 	fail('Invalid operation. Use add or remove.');
 }
 
-// Validate the post ID.
+// Validate post ID.
 if (!postId || !/^\d+$/.test(postId)) {
 	fail('Invalid or missing post ID.');
 }
 
-// Validate the URL for additions.
+// Validate URL when adding a favourite.
 if (operation === 'add') {
 	try {
 		const url = new URL(fileUrl);
@@ -37,10 +38,10 @@ if (operation === 'add') {
 	}
 }
 
-// Create the data folder if necessary.
+// Create data folder if it does not exist.
 fs.mkdirSync(dataDirectory, { recursive: true });
 
-// Load existing favourites, or start with an empty list.
+// Load existing favourites.
 let favourites = [];
 
 if (fs.existsSync(dataFile)) {
@@ -48,14 +49,14 @@ if (fs.existsSync(dataFile)) {
 		favourites = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
 
 		if (!Array.isArray(favourites)) {
-			fail('The favourites JSON file must contain an array.');
+			fail('favourites.json must contain a JSON array.');
 		}
 	} catch (error) {
 		fail(`Could not read favourites.json: ${error.message}`);
 	}
 }
 
-// Add or remove the requested favourite.
+// Add or remove the post.
 if (operation === 'add') {
 	const existingIndex = favourites.findIndex(
 		(item) => String(item.id) === postId
@@ -68,10 +69,10 @@ if (operation === 'add') {
 
 	if (existingIndex === -1) {
 		favourites.push(favourite);
-		console.log(`Added favourite post ${postId}.`);
+		console.log(`Added post ${postId}.`);
 	} else {
 		favourites[existingIndex] = favourite;
-		console.log(`Updated favourite post ${postId}.`);
+		console.log(`Updated post ${postId}.`);
 	}
 } else {
 	const previousLength = favourites.length;
@@ -80,37 +81,49 @@ if (operation === 'add') {
 		(item) => String(item.id) !== postId
 	);
 
-	if (favourites.length === previousLength) {
-		console.log(`Post ${postId} was not in the favourites list.`);
+	if (favourites.length < previousLength) {
+		console.log(`Removed post ${postId}.`);
 	} else {
-		console.log(`Removed favourite post ${postId}.`);
+		console.log(`Post ${postId} was not in the list.`);
 	}
 }
 
-// Save the updated JSON file.
+// Save JSON file.
 fs.writeFileSync(
 	dataFile,
 	JSON.stringify(favourites, null, 2) + '\n',
 	'utf8'
 );
 
-console.log(`Favourites saved. Total entries: ${favourites.length}`);
+console.log(`Total favourites: ${favourites.length}`);
 
-// Commit and push the updated JSON file.
-import { execFileSync } from 'node:child_process';
-
+// Configure Git identity.
 execFileSync('git', ['config', 'user.name', 'github-actions[bot]']);
+
 execFileSync('git', [
 	'config',
 	'user.email',
 	'41898282+github-actions[bot]@users.noreply.github.com'
 ]);
 
+// Stage the updated JSON file.
 execFileSync('git', ['add', 'data/favourites.json']);
 
-const hasChanges = execFileSync(
-	'git',
-	['diff', '--cached', '--quiet'],
-	{ stdio: 'ignore' }
-);
+// Check whether there are changes to commit.
+const changes = spawnSync('git', ['diff', '--cached', '--quiet']);
 
+if (changes.status === 0) {
+	console.log('No changes to commit.');
+} else if (changes.status === 1) {
+	execFileSync('git', [
+		'commit',
+		'-m',
+		'Update Kurosearch favourites'
+	]);
+
+	execFileSync('git', ['push', 'origin', 'HEAD:main']);
+
+	console.log('Favourites successfully updated on GitHub.');
+} else {
+	fail('Could not check Git changes.');
+}
