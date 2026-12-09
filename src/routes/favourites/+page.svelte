@@ -1,3 +1,4 @@
+
 <script lang="ts">
 	import SingleColumnPost from '#lib/components/kurosearch/post/SingleColumnPost.svelte';
 	import SimpleTag from '#lib/components/kurosearch/tag-simple/SimpleTag.svelte';
@@ -16,6 +17,17 @@
 	} from './favourite-tags';
 	import { activeTags } from '#lib/store';
 	import { addOrReplace, removeByName } from '#lib/logic/array-ops';
+	import {
+		triggerDiscordSend,
+		syncFavouriteWithGitHub
+	} from '#lib/github-favourites';
+
+	let tagFilter = $state<TagTypeFilter>('all');
+	let tagSort = $state<FavouriteTagSort>('count');
+	let tagLimit = $state<FavouriteTagLimit>('20');
+
+	let actionBusy = $state(false);
+	let actionMessage = $state('');
 
 	let message = $derived.by(() => {
 		if (favouritePostsStore.ids.size == 0) {
@@ -27,13 +39,65 @@
 		}
 	});
 
-	let tagFilter = $state<TagTypeFilter>('all');
-	let tagSort = $state<FavouriteTagSort>('count');
-	let tagLimit = $state<FavouriteTagLimit>('20');
-
 	const favouriteTags = $derived(
 		computeFavouriteTags(favouritePostsStore.posts, tagFilter, tagSort, tagLimit)
 	);
+
+	async function sendToDiscord() {
+		if (actionBusy) return;
+
+		actionBusy = true;
+		actionMessage = 'Starting Discord workflow...';
+
+		try {
+			const success = await triggerDiscordSend();
+
+			actionMessage = success
+				? 'Discord workflow started. Check GitHub Actions for its progress.'
+				: 'Discord workflow was not started.';
+		} catch (error) {
+			console.error(error);
+			actionMessage = 'Could not start the Discord workflow.';
+		} finally {
+			actionBusy = false;
+		}
+	}
+
+	async function syncAllFavourites() {
+		if (actionBusy) return;
+
+		if (favouritePostsStore.posts.length === 0) {
+			actionMessage = 'There are no local favourites to sync.';
+			return;
+		}
+
+		actionBusy = true;
+		let successCount = 0;
+		let failedCount = 0;
+
+		try {
+			for (const post of favouritePostsStore.posts) {
+				actionMessage = `Syncing post ${post.id}...`;
+
+				const success = await syncFavouriteWithGitHub('add', post);
+
+				if (success) {
+					successCount++;
+				} else {
+					failedCount++;
+				}
+			}
+
+			actionMessage =
+				`Sync requests submitted: ${successCount} successful, ` +
+				`${failedCount} failed. GitHub Actions will process them.`;
+		} catch (error) {
+			console.error(error);
+			actionMessage = 'The favourites sync encountered an error.';
+		} finally {
+			actionBusy = false;
+		}
+	}
 </script>
 
 <svelte:head>
@@ -44,21 +108,41 @@
 <PageGeneric title="Favourites">
 	<Preference title="Info" description={message}></Preference>
 
+	<Preference
+		title="Discord & GitHub"
+		description="Manage your saved favourites and send your queue to Discord."
+	>
+		<div class="actions">
+			<button onclick={sendToDiscord} disabled={actionBusy}>
+				Send to Discord now
+			</button>
+
+			<button onclick={syncAllFavourites} disabled={actionBusy}>
+				Sync favourites to GitHub
+			</button>
+		</div>
+
+		{#if actionMessage}
+			<p class="action-message" aria-live="polite">{actionMessage}</p>
+		{/if}
+	</Preference>
+
 	{#if favouritePostsStore.posts.length > 0}
 		<Preference title="Tags" description="Browse tags that appear on your favourite posts.">
 			<div class="row">
 				<label>
 					Filter Tags
-					<Select options={TAG_FILTER_OPTIONS} bind:value={tagFilter} id="fav-tag-filter"/>
+					<Select options={TAG_FILTER_OPTIONS} bind:value={tagFilter} id="fav-tag-filter" />
 				</label>
 				<label>
 					Order Tags
-					<Select options={TAG_SORT_OPTIONS} bind:value={tagSort} id="fav-tag-order"/>
+					<Select options={TAG_SORT_OPTIONS} bind:value={tagSort} id="fav-tag-order" />
 				</label>
 				<label>
 					Limit Tags
-					<Select options={TAG_LIMIT_OPTIONS} bind:value={tagLimit} id="fav-tag-limit"/>
+					<Select options={TAG_LIMIT_OPTIONS} bind:value={tagLimit} id="fav-tag-limit" />
 				</label>
+
 				{#if tagSort === 'ratio'}
 					<div class="entry">
 						Ratio
@@ -73,6 +157,7 @@
 					</div>
 				{/if}
 			</div>
+
 			<ol class="tags">
 				{#each favouriteTags as tag}
 					{@const active = activeTags.value.some((t) => t.name === tag.name)}
@@ -103,6 +188,31 @@
 </PageGeneric>
 
 <style>
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--grid-gap);
+	}
+
+	.actions button {
+		padding: 0.65rem 1rem;
+		border: 1px solid var(--background-2);
+		border-radius: var(--border-radius-small);
+		background: var(--background-2);
+		color: var(--text);
+		cursor: pointer;
+	}
+
+	.actions button:disabled {
+		opacity: 0.5;
+		cursor: wait;
+	}
+
+	.action-message {
+		margin-block-start: var(--small-gap);
+		color: var(--text-highlight);
+	}
+
 	.tags {
 		margin-block-start: var(--small-gap);
 		display: flex;
