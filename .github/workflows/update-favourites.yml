@@ -5,48 +5,47 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: "Add or remove a favourite"
+        description: Add or remove a favourite
         required: true
         type: choice
         options:
           - add
           - remove
-
       post_id:
-        description: "Kurosearch post ID"
+        description: Kurosearch post ID
         required: true
         type: string
-
       file_url:
-        description: "Kurosearch post file URL"
-        required: true
-        type: string
-
-      links_json:
-        description: "JSON array containing all post links"
-        required: true
-        type: string
-
-      files_json:
-        description: "JSON object containing post file URLs"
-        required: true
-        type: string
-
-      metadata_json:
-        description: "Post metadata for Discord"
+        description: Original file URL
         required: false
-        default: "{}"
+        type: string
+      links_json:
+        description: JSON array of post links
+        required: false
+        type: string
+      files_json:
+        description: JSON object of post files
+        required: false
+        type: string
+      metadata_json:
+        description: JSON object of post metadata
+        required: false
+        default: '{}'
         type: string
 
 permissions:
   contents: write
+
+concurrency:
+  group: favourites-data-main
+  cancel-in-progress: false
 
 jobs:
   update-favourites:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Check out repository
         uses: actions/checkout@v4
         with:
           ref: main
@@ -56,7 +55,7 @@ jobs:
         with:
           node-version: 22
 
-      - name: Update favourites JSON
+      - name: Update favourites
         run: node scripts/update-favourites.js
         env:
           OPERATION: ${{ inputs.operation }}
