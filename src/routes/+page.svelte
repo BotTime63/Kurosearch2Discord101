@@ -24,9 +24,69 @@
 		syncFavouriteWithGitHub
 	} from '#lib/github-favourites';
 
+	type DiscordStatus = {
+		status: 'idle' | 'running' | 'success' | 'failure';
+		queue_count: number;
+		last_attempt_at: string | null;
+		last_success_at: string | null;
+		last_message: string;
+		failed_post_id: number | null;
+		completed_posts: number;
+	};
+
+	const defaultDiscordStatus: DiscordStatus = {
+		status: 'idle',
+		queue_count: 0,
+		last_attempt_at: null,
+		last_success_at: null,
+		last_message: 'No Discord send has been recorded yet.',
+		failed_post_id: null,
+		completed_posts: 0
+	};
+
+	let discordStatus = $state<DiscordStatus>(defaultDiscordStatus);
+	let discordStatusLoaded = $state(false);
+
 	let showCreateSupertagDialog = $state(false);
 	let actionBusy = $state(false);
 	let actionMessage = $state('');
+
+	const discordStatusUrl =
+		'https://raw.githubusercontent.com/BotTime63/Kurosearch2Discord101/main/data/discord-status.json';
+
+	const refreshDiscordStatus = async () => {
+		try {
+			const response = await fetch(
+				`${discordStatusUrl}?t=${Date.now()}`,
+				{ cache: 'no-store' }
+			);
+
+			if (!response.ok) {
+				throw new Error(`GitHub returned ${response.status}`);
+			}
+
+			const data = await response.json();
+
+			discordStatus = {
+				...defaultDiscordStatus,
+				...data
+			};
+
+			discordStatusLoaded = true;
+		} catch (error) {
+			console.error('Could not load Discord status:', error);
+		}
+	};
+
+	const formatTimestamp = (value: string | null) => {
+		if (!value) return 'Never';
+
+		const date = new Date(value);
+
+		if (Number.isNaN(date.getTime())) return 'Unknown';
+
+		return date.toLocaleString();
+	};
 
 	const oncreateSupertag = () => {
 		showCreateSupertagDialog = true;
@@ -44,6 +104,12 @@
 			actionMessage = success
 				? 'Discord send workflow started.'
 				: 'Discord send could not be started.';
+
+			if (success) {
+				discordStatus.status = 'running';
+				discordStatus.last_message = 'Discord sending was manually triggered.';
+				void refreshDiscordStatus();
+			}
 		} catch (error) {
 			console.error('Discord send failed:', error);
 			actionMessage = 'Discord send failed. Check the console for details.';
@@ -97,6 +163,14 @@
 		if (results.value.postCount === 0) {
 			getFirstPage();
 		}
+
+		void refreshDiscordStatus();
+
+		const interval = window.setInterval(() => {
+			void refreshDiscordStatus();
+		}, 60_000);
+
+		return () => window.clearInterval(interval);
 	});
 </script>
 
@@ -154,9 +228,51 @@
 			<p class="action-message" aria-live="polite">{actionMessage}</p>
 		{/if}
 
+		<div class="discord-status" aria-live="polite">
+			<div class="discord-status-heading">
+				<strong>Discord queue</strong>
+
+				{#if discordStatus.status === 'running'}
+					<span class="status-label status-running">Sending</span>
+				{:else if discordStatus.status === 'success'}
+					<span class="status-label status-success">Success</span>
+				{:else if discordStatus.status === 'failure'}
+					<span class="status-label status-failure">Failed</span>
+				{:else}
+					<span class="status-label">Idle</span>
+				{/if}
+			</div>
+
+			{#if discordStatusLoaded}
+				<p>
+					<strong>{discordStatus.queue_count}</strong>
+					favourites waiting
+				</p>
+
+				<p>
+					Last successful send:
+					<strong>{formatTimestamp(discordStatus.last_success_at)}</strong>
+				</p>
+
+				{#if discordStatus.failed_post_id}
+					<p>
+						Failed post:
+						<strong>{discordStatus.failed_post_id}</strong>
+					</p>
+				{/if}
+
+				<p class="discord-status-message">
+					{discordStatus.last_message}
+				</p>
+			{:else}
+				<p class="discord-status-message">Loading Discord status...</p>
+			{/if}
+		</div>
+
 		<ActiveTagList {oncreateSupertag} />
 		<CreateSupertagDialog bind:open={showCreateSupertagDialog} />
 	</search>
+
 	<section id="results" aria-live="polite">
 		<ResultHeader />
 		{#if pageNavigationEnabled.value}
@@ -228,5 +344,51 @@
 		font-size: var(--text-size-small);
 		text-align: center;
 		opacity: 0.8;
+	}
+
+	.discord-status {
+		width: min(100%, 420px);
+		box-sizing: border-box;
+		padding: 10px 12px;
+		border: 1px solid var(--background-2);
+		border-radius: var(--border-radius-small);
+		background: var(--background-1);
+		font-size: var(--text-size-small);
+	}
+
+	.discord-status-heading {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		margin-bottom: 6px;
+	}
+
+	.discord-status p {
+		margin: 4px 0;
+		overflow-wrap: anywhere;
+	}
+
+	.status-label {
+		padding: 2px 7px;
+		border-radius: 10px;
+		background: var(--background-2);
+		font-size: 0.85em;
+	}
+
+	.status-running {
+		color: var(--accent);
+	}
+
+	.status-success {
+		color: #299b55;
+	}
+
+	.status-failure {
+		color: #d34b4b;
+	}
+
+	.discord-status-message {
+		opacity: 0.75;
 	}
 </style>
