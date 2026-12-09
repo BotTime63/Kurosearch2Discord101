@@ -30,6 +30,9 @@ export async function syncFavouriteWithGitHub(
   // Build the same Links URLs displayed by Kurosearch.
   const links = getSourcesForPost(post).map((link) => link.toString());
 
+  // Always use the official Kurosearch website for post links.
+  links[0] = `https://kurosearch.com/post?id=${post.id}`;
+
   // Collect the three Files URLs.
   const files = {
     original: post.file_url,
