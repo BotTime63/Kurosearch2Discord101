@@ -1,0 +1,10 @@
+
+{
+  "status": "idle",
+  "queue_count": 0,
+  "last_attempt_at": null,
+  "last_success_at": null,
+  "last_message": "No Discord send has been recorded yet.",
+  "failed_post_id": null,
+  "completed_posts": 0
+}
