@@ -9,12 +9,6 @@
 </IconLink>
 
 <style>
-	:global(a) {
-		min-width: 44px;
-		min-height: 44px;
-		box-sizing: border-box;
-	}
-
 	@media not (prefers-reduced-motion) {
 		i {
 			transition: transform 0.5s ease-out;
