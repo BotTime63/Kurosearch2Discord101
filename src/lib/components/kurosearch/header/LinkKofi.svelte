@@ -5,15 +5,7 @@
 
 <CodiconLink
 	title="Sponsor"
-	href="https://ko-fi.com/kurozenzen"
+	href="https://github.com/BotTime63?tab=repositories"
 	icon="codicon codicon-heart"
 	newtab
 />
-
-<style>
-	:global(a) {
-		min-width: 44px;
-		min-height: 44px;
-		box-sizing: border-box;
-	}
-</style>
