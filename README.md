@@ -1,6 +1,6 @@
 # Kurosearch2Discord101
 
-==> Will help with sending Kurosearch links to Discord. Should be automated.......
+==> Will help with sending Kurosearch links to Discord. Should be automated........
 
 Link: Visit my Kurosearch 2 Discord 101 project
 
