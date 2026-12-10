@@ -5,11 +5,3 @@
 </script>
 
 <CodiconLink title="Documentation" href={resolve('/help')} icon="codicon codicon-book" />
-
-<style>
-	:global(a) {
-		min-width: 44px;
-		min-height: 44px;
-		box-sizing: border-box;
-	}
-</style>
