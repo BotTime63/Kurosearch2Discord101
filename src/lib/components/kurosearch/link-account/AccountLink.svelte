@@ -39,12 +39,6 @@
 </IconLink>
 
 <style>
-	:global(a) {
-		min-width: 44px;
-		min-height: 44px;
-		box-sizing: border-box;
-	}
-
 	img,
 	i {
 		width: var(--icon-size);
