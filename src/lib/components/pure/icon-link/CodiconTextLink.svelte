@@ -1,3 +1,4 @@
+
 <script lang="ts">
 	interface Props {
 		title: string;
@@ -23,6 +24,17 @@
 
 	a::before {
 		height: unset;
+	}
+
+	@media (pointer: coarse) {
+		a {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			min-width: 44px;
+			min-height: 44px;
+			box-sizing: border-box;
+		}
 	}
 
 	@media (hover: hover) {
