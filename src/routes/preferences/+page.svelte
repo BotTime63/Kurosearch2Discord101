@@ -1,3 +1,4 @@
+
 <script lang="ts" module>
 	const THEME_OPTIONS = Object.freeze({
 		'crimson dark': 'Dark',
@@ -14,6 +15,7 @@
 </script>
 
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import ConfirmDialog from '#lib/components/kurosearch/dialog-confirm/ConfirmDialog.svelte';
 	import NumberInput from '#lib/components/pure/input-number/NumberInput.svelte';
 	import IconButton from '#lib/components/pure/button-icon/IconButton.svelte';
@@ -44,8 +46,40 @@
 		wideLayoutEnabled
 	} from '#lib/store';
 	import { semiPersistentStorage } from '#lib/store/generic/storage-semi.svelte';
+	import {
+		saveGitHubToken,
+		clearGitHubToken,
+		hasGitHubToken
+	} from '#lib/github-favourites';
 
 	let showResetDialog = $state(false);
+
+	let githubTokenInput = $state('');
+	let githubTokenSaved = $state(false);
+	let githubTokenMessage = $state('');
+
+	onMount(() => {
+		githubTokenSaved = hasGitHubToken();
+	});
+
+	function handleSaveGitHubToken() {
+		if (!githubTokenInput.trim()) {
+			githubTokenMessage = 'Please enter your GitHub token first.';
+			return;
+		}
+
+		saveGitHubToken(githubTokenInput);
+		githubTokenInput = '';
+		githubTokenSaved = true;
+		githubTokenMessage = 'GitHub token saved on this device.';
+	}
+
+	function handleRemoveGitHubToken() {
+		clearGitHubToken();
+		githubTokenInput = '';
+		githubTokenSaved = false;
+		githubTokenMessage = 'GitHub token removed from this device.';
+	}
 
 	const reset = () => {
 		theme.reset();
@@ -101,6 +135,51 @@
 				</IconButton>
 			{/if}
 		</FlexRow>
+	</Preference>
+
+	<Preference
+		title="GitHub Personal Access Token"
+		display={checkDisplay('GitHub Personal Access Token')}
+		description="Save your GitHub token on this device so you don't need to enter it every time you sync favourites or send them to Discord."
+	>
+		<TextInput
+			bind:value={githubTokenInput}
+			type="password"
+			name="password"
+			autocomplete="current-password"
+			placeholder="Enter GitHub Personal Access Token"
+			class="mixin-outline"
+		/>
+
+		<FlexRow>
+			<TextButton
+				title="Save GitHub token"
+				class="mixin-accent"
+				onclick={handleSaveGitHubToken}
+			>
+				Save Token
+			</TextButton>
+
+			{#if githubTokenSaved}
+				<TextButton
+					title="Remove GitHub token"
+					class="mixin-secondary"
+					onclick={handleRemoveGitHubToken}
+				>
+					Remove Token
+				</TextButton>
+			{/if}
+		</FlexRow>
+
+		{#if githubTokenSaved}
+			<p> <i class="codicon codicon-check"></i> A GitHub token is saved on this device. </p>
+		{:else}
+			<p>No GitHub token is currently saved.</p>
+		{/if}
+
+		{#if githubTokenMessage}
+			<p>{githubTokenMessage}</p>
+		{/if}
 	</Preference>
 
 	<Preference
@@ -239,7 +318,7 @@
 	<Preference
 		title="Reset preferences"
 		display={checkDisplay('Reset preferences')}
-		description="Undo all customizations and return to default settings."
+		description="Undo all customizations and return to default values."
 	>
 		<TextButton
 			title="Reset preferences"
