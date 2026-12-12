@@ -19,29 +19,49 @@ type FavouritePost = Pick<
 	| 'tags'
 >;
 
+export function saveGitHubToken(token: string): void {
+	const cleanedToken = token.trim();
+
+	if (!cleanedToken) return;
+
+	githubToken = cleanedToken;
+	localStorage.setItem(TOKEN_STORAGE_KEY, cleanedToken);
+	sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+}
+
+export function clearGitHubToken(): void {
+	githubToken = null;
+	localStorage.removeItem(TOKEN_STORAGE_KEY);
+	sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+}
+
+export function hasGitHubToken(): boolean {
+	return Boolean(
+		githubToken ||
+			localStorage.getItem(TOKEN_STORAGE_KEY) ||
+			sessionStorage.getItem(TOKEN_STORAGE_KEY)
+	);
+}
+
 async function getGitHubToken(): Promise<string | null> {
 	if (githubToken) return githubToken;
 
-	// Reuse the token during this browser tab's session.
-	const savedToken = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+	const savedToken = localStorage.getItem(TOKEN_STORAGE_KEY);
 
 	if (savedToken) {
 		githubToken = savedToken;
 		return githubToken;
 	}
 
-	const enteredToken = window.prompt(
-		'Enter your GitHub fine-grained Personal Access Token:'
-	);
+	// Migrate a token saved by the previous sessionStorage implementation.
+	const sessionToken = sessionStorage.getItem(TOKEN_STORAGE_KEY);
 
-	if (!enteredToken?.trim()) return null;
+	if (sessionToken) {
+		saveGitHubToken(sessionToken);
+		return githubToken;
+	}
 
-	githubToken = enteredToken.trim();
-
-	// Keep it available after page reloads in this tab.
-	sessionStorage.setItem(TOKEN_STORAGE_KEY, githubToken);
-
-	return githubToken;
+	return null;
 }
 
 async function dispatchWorkflow(
@@ -50,7 +70,10 @@ async function dispatchWorkflow(
 ): Promise<boolean> {
 	const token = await getGitHubToken();
 
-	if (!token) return false;
+	if (!token) {
+		window.alert('Please save your GitHub token in Preferences before syncing.');
+		return false;
+	}
 
 	const response = await fetch(
 		`https://api.github.com/repos/BotTime63/Kurosearch2Discord101/actions/workflows/${workflow}/dispatches`,
@@ -74,8 +97,7 @@ async function dispatchWorkflow(
 	const errorMessage = await response.text();
 
 	if (response.status === 401 || response.status === 403) {
-		githubToken = null;
-		sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+		clearGitHubToken();
 	}
 
 	console.error(
