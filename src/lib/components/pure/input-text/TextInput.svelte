@@ -1,3 +1,4 @@
+
 <script lang="ts">
 	import { blurOnEnter, blurOnEsc } from '#lib/logic/keybinds/blur';
 	import type { ClassValue, FullAutoFill } from 'svelte/elements';
@@ -8,6 +9,7 @@
 		placeholder?: string;
 		value?: string;
 		autocomplete?: FullAutoFill;
+		type?: 'text' | 'password';
 	}
 
 	let {
@@ -15,6 +17,7 @@
 		placeholder = '',
 		value = $bindable(),
 		autocomplete = 'off',
+		type = 'text',
 		disabled,
 		...rest
 	}: Props = $props();
@@ -23,7 +26,8 @@
 <input
 	class={['mixin-shape-item mixin-hover', rest.class]}
 	{id}
-	type="text"
+	{name}
+	type={type}
 	bind:value
 	{placeholder}
 	{autocomplete}
