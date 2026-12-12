@@ -14,6 +14,7 @@
 
 	let {
 		id,
+		name,
 		placeholder = '',
 		value = $bindable(),
 		autocomplete = 'off',
