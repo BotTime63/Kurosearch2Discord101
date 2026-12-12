@@ -11,6 +11,7 @@
 	import ResultsPaged from '#lib/components/kurosearch/results/ResultsPaged.svelte';
 	import ResultsInfinite from '#lib/components/kurosearch/results/ResultsInfinite.svelte';
 	import CreateSupertagDialog from '#lib/components/kurosearch/dialog-create-supertag/CreateSupertagDialog.svelte';
+	import GitHubTokenDialog from '#lib/components/kurosearch/dialog-github-token/GitHubTokenDialog.svelte';
 	import Searchbar from '#lib/components/kurosearch/searchbar/Searchbar.svelte';
 	import ActiveTagList from '#lib/components/kurosearch/tag-list/ActiveTagList.svelte';
 	import TextButton from '#lib/components/pure/button-text/TextButton.svelte';
@@ -186,6 +187,8 @@
 <svelte:window {onkeydown} />
 
 <LayoutMobile>
+	<GitHubTokenDialog />
+
 	<LynxMain />
 	<KurosearchTitle />
 
@@ -438,7 +441,6 @@
 		opacity: 0.8;
 	}
 
-	/* Prevent iOS Safari from zooming when the search input is focused. */
 	search :global(input) {
 		font-size: 16px;
 	}
