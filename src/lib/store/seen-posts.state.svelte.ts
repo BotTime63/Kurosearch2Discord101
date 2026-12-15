@@ -12,6 +12,7 @@ import {
 import { SvelteSet } from 'svelte/reactivity';
 
 const PENDING_STORAGE_KEY = 'kurosearch_pending_seen_posts';
+const PENDING_CLEAR_KEY = 'kurosearch_pending_seen_posts_clear';
 const BATCH_SIZE = 25;
 const SYNC_DELAY = 15000;
 
@@ -64,7 +65,7 @@ class SeenPostsState {
 		}
 	}
 
-	private async restoreFromGitHub() {
+	private async fetchRemoteIds(): Promise<number[] | null> {
 		try {
 			const response = await fetch(GITHUB_SEEN_POSTS_URL, {
 				cache: 'no-store'
@@ -87,7 +88,7 @@ class SeenPostsState {
 				throw new Error('Invalid seen-post backup format.');
 			}
 
-			const remoteIds = [
+			return [
 				...new Set(
 					data.seen_post_ids.filter(
 						(id): id is number =>
@@ -95,24 +96,63 @@ class SeenPostsState {
 					)
 				)
 			];
-
-			for (const id of remoteIds) {
-				if (!this.ids.has(id)) {
-					this.ids.add(id);
-					await addSeenPost(id);
-				}
-			}
-
-			console.log(
-				`Restored ${remoteIds.length} seen-post IDs from GitHub.`
-			);
 		} catch (error) {
-			console.error('Failed to restore seen posts from GitHub:', error);
+			console.error('Failed to retrieve seen posts from GitHub:', error);
+			return null;
 		}
 	}
 
+	private async restoreFromGitHub() {
+		const remoteIds = await this.fetchRemoteIds();
+
+		if (!remoteIds) return;
+
+		for (const id of remoteIds) {
+			if (!this.ids.has(id)) {
+				this.ids.add(id);
+				await addSeenPost(id);
+			}
+		}
+
+		console.log(`Restored ${remoteIds.length} seen-post IDs from GitHub.`);
+	}
+
+	private async processPendingClear(): Promise<boolean> {
+		if (!browser) return false;
+
+		const pendingClear =
+			localStorage.getItem(PENDING_CLEAR_KEY) === 'true';
+
+		if (!pendingClear) return false;
+
+		// Retry the remote clear if a GitHub token is available.
+		if (hasGitHubToken()) {
+			await syncSeenPostsWithGitHub('clear');
+		}
+
+		// Do not restore old history until the remote file is actually empty.
+		const remoteIds = await this.fetchRemoteIds();
+
+		if (remoteIds && remoteIds.length === 0) {
+			localStorage.removeItem(PENDING_CLEAR_KEY);
+			console.log('GitHub seen-post history is now cleared.');
+			return false;
+		}
+
+		console.warn(
+			'GitHub seen-post history is still awaiting clearance. Old history will not be restored.'
+		);
+
+		return true;
+	}
+
 	private scheduleSync(delay = SYNC_DELAY) {
-		if (!browser || !hasGitHubToken() || this.pendingIds.length === 0) {
+		if (
+			!browser ||
+			!hasGitHubToken() ||
+			this.pendingIds.length === 0 ||
+			localStorage.getItem(PENDING_CLEAR_KEY) === 'true'
+		) {
 			return;
 		}
 
@@ -129,7 +169,8 @@ class SeenPostsState {
 			!browser ||
 			this.syncInProgress ||
 			!hasGitHubToken() ||
-			this.pendingIds.length === 0
+			this.pendingIds.length === 0 ||
+			localStorage.getItem(PENDING_CLEAR_KEY) === 'true'
 		) {
 			return;
 		}
@@ -176,6 +217,10 @@ class SeenPostsState {
 			this.loadPendingIds();
 			this.loaded = true;
 
+			const clearStillPending = await this.processPendingClear();
+
+			if (clearStillPending) return;
+
 			await this.restoreFromGitHub();
 
 			this.scheduleSync();
@@ -211,11 +256,20 @@ class SeenPostsState {
 				this.syncTimer = undefined;
 			}
 
+			// Record the clear request before changing local history.
+			localStorage.setItem(PENDING_CLEAR_KEY, 'true');
+
 			await clearSeenPosts();
 
 			this.ids.clear();
 			this.pendingIds = [];
 			this.savePendingIds();
+
+			// Request remote clearance. The marker stays until a later
+			// check confirms that GitHub's JSON file is actually empty.
+			if (hasGitHubToken()) {
+				await syncSeenPostsWithGitHub('clear');
+			}
 		} catch (error) {
 			console.error('Failed to clear seen posts:', error);
 		}
