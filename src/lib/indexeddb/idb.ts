@@ -1,3 +1,4 @@
+
 export type IndexedPost = kurosearch.Post & { indexedAt: Date };
 
 const COMMENT_LIFETIME_HOURS = 48;
@@ -49,10 +50,8 @@ const clean = async () =>
 		const commentThreshold = currentHour() - COMMENT_LIFETIME_HOURS;
 		const commentRange = IDBKeyRange.upperBound(commentThreshold);
 		const commentStore = transaction.objectStore('comments');
-		const commentRequest = transaction
-			.objectStore('comments')
-			.index('indexedAt')
-			.openCursor(commentRange);
+		const commentRequest = commentStore.index('indexedAt').openCursor(commentRange);
+
 		commentRequest.addEventListener('success', (event) => {
 			const cursor = (event.target as IDBRequest).result;
 			if (cursor) {
@@ -65,6 +64,7 @@ const clean = async () =>
 		const postRange = IDBKeyRange.upperBound(postThreshold);
 		const postStore = transaction.objectStore('posts');
 		const postRequest = postStore.index('indexedAt').openCursor(postRange);
+
 		postRequest.addEventListener('success', (event) => {
 			const cursor = (event.target as IDBRequest).result;
 			if (cursor) {
@@ -76,8 +76,9 @@ const clean = async () =>
 
 const ensureIdb = async (): Promise<IDBDatabase> => {
 	return new Promise((resolve, reject) => {
-		const version = 5;
+		const version = 6;
 		const request = indexedDB.open('kurosearch', version);
+
 		request.addEventListener('success', (e) => {
 			const db = (e.target as IDBOpenDBRequest).result;
 			db.addEventListener('versionchange', () => {
@@ -85,14 +86,17 @@ const ensureIdb = async (): Promise<IDBDatabase> => {
 			});
 			resolve(db);
 		});
+
 		request.addEventListener('error', (e) => {
 			console.log('Error opening IndexedDB:', e);
 			reject(e);
 		});
+
 		request.addEventListener('blocked', () => {
 			console.log('IDB open request is blocked, please close other tabs with kurosearch open');
 			reject(new Error('IDB open request is blocked'));
 		});
+
 		request.addEventListener('upgradeneeded', (event) => {
 			const db = (event.target as IDBOpenDBRequest).result;
 			db.addEventListener('versionchange', () => {
@@ -100,6 +104,7 @@ const ensureIdb = async (): Promise<IDBDatabase> => {
 			});
 
 			const transaction = (event.target as IDBOpenDBRequest).transaction!;
+
 			transaction.addEventListener('complete', () => resolve(db));
 			transaction.addEventListener('error', (e) => reject(e));
 			transaction.addEventListener('abort', (e) => reject(e));
@@ -146,8 +151,19 @@ const ensureIdb = async (): Promise<IDBDatabase> => {
 
 			if (!db.objectStoreNames.contains('favourite_posts')) {
 				try {
-					const favouritePostStore = db.createObjectStore('favourite_posts', { keyPath: 'id' });
+					const favouritePostStore = db.createObjectStore('favourite_posts', {
+						keyPath: 'id'
+					});
 					favouritePostStore.createIndex('indexedAt', 'indexedAt', { unique: false });
+				} catch (e) {
+					reject(e);
+				}
+			}
+
+			// Permanent seen-post history. Not affected by the 48-hour cleanup.
+			if (!db.objectStoreNames.contains('seen_posts')) {
+				try {
+					db.createObjectStore('seen_posts', { keyPath: 'id' });
 				} catch (e) {
 					reject(e);
 				}
@@ -268,6 +284,7 @@ export const getIndexedPost = async (id: number): Promise<kurosearch.Post | unde
 				resolve(undefined);
 				return;
 			}
+
 			const transaction = idb.transaction('posts', 'readonly');
 			transaction.addEventListener('error', () => resolve(undefined));
 			transaction.addEventListener('abort', () => resolve(undefined));
@@ -284,6 +301,7 @@ export const getAllTags = async (): Promise<kurosearch.Tag[]> =>
 				resolve([]);
 				return;
 			}
+
 			const transaction = idb.transaction('tags', 'readonly');
 			transaction.addEventListener('error', () => resolve([]));
 			transaction.addEventListener('abort', () => resolve([]));
@@ -300,6 +318,7 @@ export const getAllPosts = async (): Promise<kurosearch.Post[]> =>
 				resolve([]);
 				return;
 			}
+
 			const transaction = idb.transaction('posts', 'readonly');
 			transaction.addEventListener('error', () => resolve([]));
 			transaction.addEventListener('abort', () => resolve([]));
@@ -316,6 +335,7 @@ export const getAllFavouritePosts = async (): Promise<IndexedPost[]> =>
 				resolve([]);
 				return;
 			}
+
 			const transaction = idb.transaction('favourite_posts', 'readonly');
 			transaction.addEventListener('error', () => resolve([]));
 			transaction.addEventListener('abort', () => resolve([]));
@@ -374,5 +394,58 @@ export const replaceAllFavouritePosts = async (posts: IndexedPost[]) =>
 			for (const post of posts) {
 				postStore.put(post);
 			}
+		});
+	});
+
+// -----------------------------------------------------------------------------
+// SEEN POSTS
+// -----------------------------------------------------------------------------
+
+export const getAllSeenPostIds = async (): Promise<number[]> =>
+	new Promise((resolve) => {
+		ignoreInvalidStateError(() => {
+			if (!idb) {
+				resolve([]);
+				return;
+			}
+
+			const transaction = idb.transaction('seen_posts', 'readonly');
+			transaction.addEventListener('error', () => resolve([]));
+			transaction.addEventListener('abort', () => resolve([]));
+
+			const request = transaction.objectStore('seen_posts').getAllKeys();
+			request.addEventListener('success', (e) => {
+				resolve((e.target as IDBRequest).result as number[]);
+			});
+		});
+	});
+
+export const addSeenPost = (id: number) => {
+	if (!idb) {
+		return;
+	}
+
+	const transaction = idb.transaction('seen_posts', 'readwrite');
+	transaction.addEventListener('error', (e) => console.error('[T] Seen Post Error:', e));
+	transaction.addEventListener('abort', (e) => console.error('[T] Seen Post Abort:', e));
+
+	const request = transaction.objectStore('seen_posts').put({ id });
+	request.addEventListener('error', (e) => console.error('[R] Seen Post Error:', e));
+};
+
+export const clearSeenPosts = async () =>
+	new Promise<void>((resolve) => {
+		ignoreInvalidStateError(() => {
+			if (!idb) {
+				resolve();
+				return;
+			}
+
+			const transaction = idb.transaction('seen_posts', 'readwrite');
+			transaction.addEventListener('error', () => resolve());
+			transaction.addEventListener('abort', () => resolve());
+			transaction.addEventListener('complete', () => resolve());
+
+			transaction.objectStore('seen_posts').clear();
 		});
 	});
