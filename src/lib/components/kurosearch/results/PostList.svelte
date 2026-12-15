@@ -43,10 +43,20 @@
 			})
 	);
 
-	const exitFullscreen = async (index: number) => {
+	const exitFullscreen = async (originalIndex: number) => {
 		fullscreenIndex = undefined;
 		fullscreenCurrentTime = undefined;
-		await focusPost(index);
+
+		const displayedIndex = displayedPosts.findIndex(
+			(item) => item.index === originalIndex
+		);
+
+		if (displayedIndex !== -1) {
+			focusIndex = displayedIndex;
+			await focusPost(displayedIndex);
+		} else {
+			focusIndex = undefined;
+		}
 	};
 
 	const onfullscreen = (index: number, currentTime?: number) => {
@@ -66,14 +76,19 @@
 	});
 
 	const findCurrentPostIndex = () => {
-		let element = document.activeElement;
+		let element = document.activeElement as HTMLElement | null;
+
 		while (element && !element.classList.contains('post')) {
 			element = element.parentElement;
 		}
+
 		if (element) {
 			const id = element.id;
-			return displayedPosts.findIndex(({ post }) => getPostId(post.id) === id);
+			return displayedPosts.findIndex(
+				({ post }) => getPostId(post.id) === id
+			);
 		}
+
 		return undefined;
 	};
 
@@ -81,6 +96,7 @@
 		if (focusIndex === undefined) {
 			focusIndex = findCurrentPostIndex();
 		}
+
 		return focusIndex == undefined
 			? 0
 			: clamp(focusIndex + 1, 0, displayedPosts.length - 1);
@@ -90,21 +106,24 @@
 		if (focusIndex === undefined) {
 			focusIndex = findCurrentPostIndex();
 		}
+
 		return focusIndex == undefined
 			? 0
 			: clamp(focusIndex - 1, 0, displayedPosts.length - 1);
 	};
 
 	const focusPost = async (index: number) => {
-		const postList = document.getElementsByTagName('article');
-		const postElement = postList[index] as HTMLElement;
+		const item = displayedPosts[index];
+		if (!item) return;
+
+		const postElement = document.getElementById(getPostId(item.post.id)) as HTMLElement | null;
 		if (!postElement) return;
 
 		postElement.scrollIntoView();
 		postElement.focus({ focusVisible: true });
 
 		setTimeout(() => {
-			let video = postElement.querySelector('video');
+			const video = postElement.querySelector('video');
 			if (video) {
 				targetVideo(video);
 			}
@@ -118,6 +137,7 @@
 			focusIndex = nextFocus();
 			focusPost(focusIndex);
 		}
+
 		if (keybindResultsPrev(event) && displayedPosts.length > 0) {
 			focusIndex = prevFocus();
 			focusPost(focusIndex);
