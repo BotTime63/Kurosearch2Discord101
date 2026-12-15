@@ -6,6 +6,7 @@ let githubToken: string | null = null;
 const TOKEN_STORAGE_KEY = 'kurosearch_github_token';
 
 type FavouriteOperation = 'add' | 'remove';
+type SeenPostsOperation = 'add' | 'clear';
 
 type FavouritePost = Pick<
 	kurosearch.Post,
@@ -183,4 +184,14 @@ export async function syncFavouriteWithGitHub(
 	}
 
 	return success;
+}
+
+export async function syncSeenPostsWithGitHub(
+	operation: SeenPostsOperation,
+	ids: number[] = []
+): Promise<boolean> {
+	return dispatchWorkflow('update-seen-posts.yml', {
+		operation,
+		post_ids_json: JSON.stringify(ids)
+	});
 }
