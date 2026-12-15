@@ -1,7 +1,9 @@
+
 import { handleErrorWithSentry } from '@sentry/sveltekit';
 import * as Sentry from '@sentry/sveltekit';
 import type { ClientInit } from '@sveltejs/kit';
 import { initIdb } from '#lib/indexeddb/idb';
+import { seenPostsStore } from '#lib/store/seen-posts.state.svelte';
 import '#lib/logic/firebase/firebase';
 
 if (import.meta.env.PROD) {
@@ -29,4 +31,5 @@ export const init: ClientInit = async () => {
 	);
 
 	await initIdb();
+	await seenPostsStore.loadIdb();
 };
