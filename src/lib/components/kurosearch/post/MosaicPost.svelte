@@ -1,8 +1,10 @@
+
 <script lang="ts">
 	import { formatCount } from '#lib/logic/format-count';
 	import { getPostId } from '#lib/logic/id-utils';
 	import { keybindFsEnter } from '#lib/logic/keybinds/keyboard-utils';
 	import { isImage } from '#lib/logic/media-utils';
+	import { seenPostsStore } from '#lib/store/seen-posts.state.svelte';
 	import { calculateAspectRatio } from './ratio';
 
 	const maxRatio = 1 / 3;
@@ -20,6 +22,7 @@
 		Math.max(Math.min(Math.round(rowsPerSquare / ratio), rowsPerSquare / maxRatio), 2)
 	);
 	let previewSrc = $derived(isImage(post.sample_url) ? post.sample_url : post.preview_url);
+	let isSeen = $derived(seenPostsStore.ids.has(post.id));
 
 	const onkeydown = (event: KeyboardEvent) => {
 		if (keybindFsEnter(event)) {
@@ -42,6 +45,9 @@
 	tabindex="0"
 >
 	<img src={previewSrc} alt="post" class="post-media" tabindex="-1" loading="lazy" />
+	{#if isSeen}
+		<span class="seen" title="Already seen" aria-label="Already seen">👁️</span>
+	{/if}
 	{#if post.type !== 'image'}
 		<span class="type">{post.type === 'video' ? '▶' : 'GIF'}</span>
 	{/if}
@@ -86,5 +92,17 @@
 		padding: var(--tiny-gap);
 		color: white;
 		border-radius: 0 var(--border-radius-small) 0 0;
+	}
+
+	.seen {
+		grid-row: 1/2;
+		grid-column: 3/4;
+		justify-self: end;
+		align-self: start;
+		background-color: #000a;
+		padding: var(--tiny-gap);
+		border-radius: 0 var(--border-radius-small) 0 var(--border-radius-small);
+		font-size: 0.85rem;
+		line-height: 1;
 	}
 </style>
