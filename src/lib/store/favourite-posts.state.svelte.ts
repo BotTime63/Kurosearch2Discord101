@@ -18,6 +18,7 @@ export interface FavouritePostsStore {
 class FavouritePostsState {
 	posts: IndexedPost[];
 	ids: SvelteSet<number>;
+	loaded = $state(false);
 
 	constructor() {
 		this.posts = $state([]);
@@ -25,9 +26,13 @@ class FavouritePostsState {
 	}
 
 	async loadIdb() {
-		this.posts = await getAllFavouritePosts();
-		this.ids.clear();
-		this.posts.forEach((x) => this.ids.add(x.id));
+		try {
+			this.posts = await getAllFavouritePosts();
+			this.ids.clear();
+			this.posts.forEach((x) => this.ids.add(x.id));
+		} finally {
+			this.loaded = true;
+		}
 	}
 
 	async restoreAll(posts: IndexedPost[]) {
@@ -35,6 +40,7 @@ class FavouritePostsState {
 		this.posts = posts;
 		this.ids.clear();
 		this.posts.forEach((x) => this.ids.add(x.id));
+		this.loaded = true;
 	}
 
 	toggleFavourite(post: kurosearch.Post) {
