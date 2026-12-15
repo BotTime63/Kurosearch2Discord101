@@ -51,8 +51,16 @@
 		clearGitHubToken,
 		hasGitHubToken
 	} from '#lib/github-favourites';
+	import {
+		hideSeenPosts,
+		hideFavouritedPosts,
+		seenTrackingEnabled,
+		postFilteringEnabled
+	} from '#lib/store/post-filter.state.svelte';
+	import { seenPostsStore } from '#lib/store/seen-posts.state.svelte';
 
 	let showResetDialog = $state(false);
+	let showClearSeenDialog = $state(false);
 
 	let githubTokenInput = $state('');
 	let githubTokenSaved = $state(false);
@@ -96,6 +104,11 @@
 		autoplayFullscreenDelay.reset();
 		dataSaver.reset();
 		tagsShortcut.reset();
+
+		hideSeenPosts.reset();
+		hideFavouritedPosts.reset();
+		seenTrackingEnabled.reset();
+		postFilteringEnabled.reset();
 	};
 
 	let searchTerm = $state('');
@@ -231,6 +244,55 @@
 	</Preference>
 
 	<Preference
+		title="Post Filtering"
+		display={checkDisplay('Post Filtering')}
+		description="Temporarily disable both Hide Seen and Hide Favourited without deleting your history or changing either individual setting."
+	>
+		<Checkbox id="checkbox-post-filtering" bind:checked={postFilteringEnabled.value}>
+			Enable post filtering
+		</Checkbox>
+	</Preference>
+
+	<Preference
+		title="Hide Seen Posts"
+		display={checkDisplay('Hide Seen Posts')}
+		description="Hide posts you've already viewed. Your seen history is kept even when this is disabled."
+	>
+		<Checkbox id="checkbox-hide-seen" bind:checked={hideSeenPosts.value}>
+			Hide seen posts
+		</Checkbox>
+	</Preference>
+
+	<Preference
+		title="Hide Favourited Posts"
+		display={checkDisplay('Hide Favourited Posts')}
+		description="Hide posts you've added to your favourites. Your favourites are not deleted."
+	>
+		<Checkbox id="checkbox-hide-favourited" bind:checked={hideFavouritedPosts.value}>
+			Hide favourited posts
+		</Checkbox>
+	</Preference>
+
+	<Preference
+		title="Seen Tracking"
+		display={checkDisplay('Seen Tracking')}
+		description="Record posts as seen when you view them. Turning this off keeps your existing seen history but stops recording new posts."
+	>
+		<Checkbox id="checkbox-seen-tracking" bind:checked={seenTrackingEnabled.value}>
+			Track seen posts
+		</Checkbox>
+		<TextButton
+			title="Clear seen history"
+			class="mixin-secondary"
+			onclick={() => {
+				showClearSeenDialog = true;
+			}}
+		>
+			Clear Seen History
+		</TextButton>
+	</Preference>
+
+	<Preference
 		title="Loop Videos"
 		display={checkDisplay('Loop Videos')}
 		description="By default only videos with the 'loop' tag are looped. When this setting is enabled, all videos are looped."
@@ -339,4 +401,13 @@
 	labelConfirm="Yes, reset"
 	labelCancel="Cancel"
 	onconfirm={reset}
+/>
+
+<ConfirmDialog
+	bind:open={showClearSeenDialog}
+	title="Clear Seen History"
+	warning="This will permanently clear your saved seen-post history on this device. Are you sure?"
+	labelConfirm="Yes, clear history"
+	labelCancel="Cancel"
+	onconfirm={() => seenPostsStore.clearAll()}
 />
