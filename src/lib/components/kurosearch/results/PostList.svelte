@@ -1,3 +1,4 @@
+
 <script lang="ts">
 	import { getPostId } from '#lib/logic/id-utils';
 	import { pauseVideo, targetVideo } from '#lib/store/active-video.svelte';
@@ -8,6 +9,13 @@
 	import { clamp } from '#lib/logic/math';
 	import { resultColumns, results } from '#lib/store';
 	import { pushState } from '$app/navigation';
+	import { favouritePostsStore } from '#lib/store/favourite-posts.state.svelte';
+	import { seenPostsStore } from '#lib/store/seen-posts.state.svelte';
+	import {
+		hideSeenPosts,
+		hideFavouritedPosts,
+		postFilteringEnabled
+	} from '#lib/store/post-filter.state.svelte';
 
 	interface Props {
 		onsortfilterupdate?: () => void;
@@ -19,6 +27,21 @@
 	let focusIndex = $state<number | undefined>(undefined);
 	let fullscreenIndex = $state<undefined | number>(undefined);
 	let fullscreenCurrentTime = $state<undefined | number>(undefined);
+
+	const displayedPosts = $derived(
+		results.value.posts
+			.map((post, index) => ({ post, index }))
+			.filter(({ post }) => {
+				if (!postFilteringEnabled.value) return true;
+
+				if (!seenPostsStore.loaded || !favouritePostsStore.loaded) return true;
+
+				if (hideSeenPosts.value && seenPostsStore.ids.has(post.id)) return false;
+				if (hideFavouritedPosts.value && favouritePostsStore.ids.has(post.id)) return false;
+
+				return true;
+			})
+	);
 
 	const exitFullscreen = async (index: number) => {
 		fullscreenIndex = undefined;
@@ -49,7 +72,7 @@
 		}
 		if (element) {
 			const id = element.id;
-			return results.value.posts.findIndex((post) => getPostId(post.id) === id);
+			return displayedPosts.findIndex(({ post }) => getPostId(post.id) === id);
 		}
 		return undefined;
 	};
@@ -58,18 +81,25 @@
 		if (focusIndex === undefined) {
 			focusIndex = findCurrentPostIndex();
 		}
-		return focusIndex == undefined ? 0 : clamp(focusIndex + 1, 0, results.value.posts.length - 1);
+		return focusIndex == undefined
+			? 0
+			: clamp(focusIndex + 1, 0, displayedPosts.length - 1);
 	};
+
 	const prevFocus = () => {
 		if (focusIndex === undefined) {
 			focusIndex = findCurrentPostIndex();
 		}
-		return focusIndex == undefined ? 0 : clamp(focusIndex - 1, 0, results.value.posts.length - 1);
+		return focusIndex == undefined
+			? 0
+			: clamp(focusIndex - 1, 0, displayedPosts.length - 1);
 	};
 
 	const focusPost = async (index: number) => {
 		const postList = document.getElementsByTagName('article');
 		const postElement = postList[index] as HTMLElement;
+		if (!postElement) return;
+
 		postElement.scrollIntoView();
 		postElement.focus({ focusVisible: true });
 
@@ -84,11 +114,11 @@
 
 <svelte:window
 	onkeydown={(event) => {
-		if (keybindResultsNext(event)) {
+		if (keybindResultsNext(event) && displayedPosts.length > 0) {
 			focusIndex = nextFocus();
 			focusPost(focusIndex);
 		}
-		if (keybindResultsPrev(event)) {
+		if (keybindResultsPrev(event) && displayedPosts.length > 0) {
 			focusIndex = prevFocus();
 			focusPost(focusIndex);
 		}
@@ -97,16 +127,19 @@
 
 {#if resultColumns.value === 1}
 	<ul class="single-column">
-		{#each results.value.posts as post, index (post.id)}
+		{#each displayedPosts as item (item.post.id)}
 			<li>
-				<SingleColumnPost {post} onfullscreen={(currentTime) => onfullscreen(index, currentTime)} />
+				<SingleColumnPost
+					post={item.post}
+					onfullscreen={(currentTime) => onfullscreen(item.index, currentTime)}
+				/>
 			</li>
 		{/each}
 	</ul>
 {:else}
 	<ul class="multi-column" style="--nr-columns: {resultColumns.value}; ">
-		{#each results.value.posts as post, index (post.id)}
-			<MosaicPost {post} onclick={() => onfullscreen(index)} />
+		{#each displayedPosts as item (item.post.id)}
+			<MosaicPost post={item.post} onclick={() => onfullscreen(item.index)} />
 		{/each}
 	</ul>
 {/if}
