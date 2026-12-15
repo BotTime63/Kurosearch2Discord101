@@ -1,3 +1,4 @@
+
 <script lang="ts">
 	import FooterMobile from '#lib/components/kurosearch/footer/FooterMobile.svelte';
 	import HeaderDesktop from '#lib/components/kurosearch/header-desktop/HeaderDesktop.svelte';
@@ -8,8 +9,28 @@
 	import { getFirstPage } from '#lib/logic/search.svelte';
 	import ResultWrapper from '../result-wrapper/ResultWrapper.svelte';
 	import { results } from '#lib/store';
+	import { favouritePostsStore } from '#lib/store/favourite-posts.state.svelte';
+	import { seenPostsStore } from '#lib/store/seen-posts.state.svelte';
+	import {
+		hideSeenPosts,
+		hideFavouritedPosts,
+		postFilteringEnabled
+	} from '#lib/store/post-filter.state.svelte';
 
 	let activePost = $state<kurosearch.Post | undefined>(undefined);
+
+	const displayedPosts = $derived(
+		results.value.posts.filter((post) => {
+			if (!postFilteringEnabled.value) return true;
+
+			if (!seenPostsStore.loaded || !favouritePostsStore.loaded) return true;
+
+			if (hideSeenPosts.value && seenPostsStore.ids.has(post.id)) return false;
+			if (hideFavouritedPosts.value && favouritePostsStore.ids.has(post.id)) return false;
+
+			return true;
+		})
+	);
 </script>
 
 <svelte:head>
@@ -38,7 +59,7 @@
 		<section class="search-output">
 			<ResultWrapper>
 				<ol class="multi-column">
-					{#each results.value.posts as post (post.id)}
+					{#each displayedPosts as post (post.id)}
 						<PostDesktop
 							{post}
 							onclick={() => {
