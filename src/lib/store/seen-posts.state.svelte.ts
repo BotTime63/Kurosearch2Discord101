@@ -15,6 +15,9 @@ const PENDING_STORAGE_KEY = 'kurosearch_pending_seen_posts';
 const BATCH_SIZE = 25;
 const SYNC_DELAY = 15000;
 
+const GITHUB_SEEN_POSTS_URL =
+	'https://raw.githubusercontent.com/BotTime63/Kurosearch2Discord101/main/data/seen-posts.json';
+
 class SeenPostsState {
 	ids: SvelteSet<number>;
 	loaded = $state(false);
@@ -58,6 +61,53 @@ class SeenPostsState {
 			}
 		} catch (error) {
 			console.error('Failed to load pending seen posts:', error);
+		}
+	}
+
+	private async restoreFromGitHub() {
+		try {
+			const response = await fetch(GITHUB_SEEN_POSTS_URL, {
+				cache: 'no-store'
+			});
+
+			if (!response.ok) {
+				throw new Error(
+					`GitHub restore failed with status ${response.status}`
+				);
+			}
+
+			const data: unknown = await response.json();
+
+			if (
+				typeof data !== 'object' ||
+				data === null ||
+				!('seen_post_ids' in data) ||
+				!Array.isArray(data.seen_post_ids)
+			) {
+				throw new Error('Invalid seen-post backup format.');
+			}
+
+			const remoteIds = [
+				...new Set(
+					data.seen_post_ids.filter(
+						(id): id is number =>
+							Number.isSafeInteger(id) && id > 0
+					)
+				)
+			];
+
+			for (const id of remoteIds) {
+				if (!this.ids.has(id)) {
+					this.ids.add(id);
+					await addSeenPost(id);
+				}
+			}
+
+			console.log(
+				`Restored ${remoteIds.length} seen-post IDs from GitHub.`
+			);
+		} catch (error) {
+			console.error('Failed to restore seen posts from GitHub:', error);
 		}
 	}
 
@@ -125,6 +175,8 @@ class SeenPostsState {
 
 			this.loadPendingIds();
 			this.loaded = true;
+
+			await this.restoreFromGitHub();
 
 			this.scheduleSync();
 		} catch (error) {
