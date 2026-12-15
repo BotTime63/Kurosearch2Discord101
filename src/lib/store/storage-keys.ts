@@ -1,3 +1,4 @@
+
 export enum StorageKey {
 	ActiveTags = 'kurosearch:active-tags',
 	ActiveSupertags = 'kurosearch:active-supertags',
@@ -23,5 +24,8 @@ export enum StorageKey {
 	PageNavigationEnabled = 'kurosearch:page-navigation-enabled',
 	BackupTimestamp = 'backup-timestamp',
 	Favourites = 'kurosearch:favourites',
-	DataSaver = 'kurosearch:data-saver'
+	DataSaver = 'kurosearch:data-saver',
+	HideSeenPosts = 'kurosearch:hide-seen-posts',
+	HideFavouritedPosts = 'kurosearch:hide-favourited-posts',
+	SeenTrackingEnabled = 'kurosearch:seen-tracking-enabled'
 }
