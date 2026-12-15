@@ -15,11 +15,22 @@
 	import Searchbar from '#lib/components/kurosearch/searchbar/Searchbar.svelte';
 	import ActiveTagList from '#lib/components/kurosearch/tag-list/ActiveTagList.svelte';
 	import TextButton from '#lib/components/pure/button-text/TextButton.svelte';
+	import Checkbox from '#lib/components/pure/checkbox/Checkbox.svelte';
+	import ConfirmDialog from '#lib/components/kurosearch/dialog-confirm/ConfirmDialog.svelte';
 	import { keybindSearch } from '#lib/logic/keybinds/keyboard-utils';
 	import { activateSuggestion, fetchCombinedSuggestions } from '#lib/logic/suggestions.svelte';
 	import Loading from '#lib/components/kurosearch/loading/Loading.svelte';
 
 	import { favouritePostsStore } from '#lib/store/favourite-posts.state.svelte';
+	import { seenPostsStore } from '#lib/store/seen-posts.state.svelte';
+
+	import {
+		hideSeenPosts,
+		hideFavouritedPosts,
+		seenTrackingEnabled,
+		postFilteringEnabled
+	} from '#lib/store/post-filter.state.svelte';
+
 	import {
 		triggerDiscordSend,
 		syncFavouriteWithGitHub
@@ -49,6 +60,7 @@
 	let discordStatusLoaded = $state(false);
 
 	let showCreateSupertagDialog = $state(false);
+	let showClearSeenDialog = $state(false);
 	let actionBusy = $state(false);
 	let actionMessage = $state('');
 
@@ -228,6 +240,50 @@
 			</button>
 		</div>
 
+		<div class="browsing-controls">
+			<strong class="browsing-controls-title">Browsing Controls</strong>
+
+			<div class="browsing-toggle-list">
+				<Checkbox
+					id="main-post-filtering"
+					bind:checked={postFilteringEnabled.value}
+				>
+					Enable Post Filtering
+				</Checkbox>
+
+				<Checkbox
+					id="main-hide-seen"
+					bind:checked={hideSeenPosts.value}
+				>
+					Hide Seen Posts
+				</Checkbox>
+
+				<Checkbox
+					id="main-hide-favourited"
+					bind:checked={hideFavouritedPosts.value}
+				>
+					Hide Favourited Posts
+				</Checkbox>
+
+				<Checkbox
+					id="main-seen-tracking"
+					bind:checked={seenTrackingEnabled.value}
+				>
+					Track Seen Posts
+				</Checkbox>
+			</div>
+
+			<TextButton
+				title="Clear seen history"
+				class="mixin-secondary"
+				onclick={() => {
+					showClearSeenDialog = true;
+				}}
+			>
+				Clear Seen History
+			</TextButton>
+		</div>
+
 		{#if actionMessage}
 			<p class="action-message" aria-live="polite">{actionMessage}</p>
 		{/if}
@@ -286,6 +342,15 @@
 		{/if}
 	</section>
 </LayoutMobile>
+
+<ConfirmDialog
+	bind:open={showClearSeenDialog}
+	title="Clear Seen History"
+	warning="This will permanently clear your saved seen-post history on this device and request that the GitHub backup be cleared too. Are you sure?"
+	labelConfirm="Yes, clear history"
+	labelCancel="Cancel"
+	onconfirm={() => seenPostsStore.clearAll()}
+/>
 
 <style>
 	:global(main) {
@@ -364,6 +429,29 @@
 	.quick-action:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
+	}
+
+	.browsing-controls {
+		width: 100%;
+		max-width: 560px;
+		box-sizing: border-box;
+		padding: 12px;
+		border: 1px solid var(--background-2);
+		border-radius: var(--border-radius-large);
+		background: var(--background-1);
+	}
+
+	.browsing-controls-title {
+		display: block;
+		margin-bottom: 10px;
+		font-size: var(--text-size-large);
+	}
+
+	.browsing-toggle-list {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		margin-bottom: 12px;
 	}
 
 	.action-message {
@@ -457,6 +545,10 @@
 
 		.search-actions {
 			gap: 8px;
+		}
+
+		.browsing-controls {
+			padding: 11px;
 		}
 
 		.discord-status {
