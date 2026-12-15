@@ -1,3 +1,4 @@
+
 <script lang="ts" module>
 	import playSrc from '#lib/assets/play.svg?url';
 	import { getPostId } from '#lib/logic/id-utils';
@@ -28,6 +29,10 @@
 </script>
 
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import { seenPostsStore } from '#lib/store/seen-posts.state.svelte';
+	import { seenTrackingEnabled } from '#lib/store/post-filter.state.svelte';
+
 	interface Props {
 		post: kurosearch.Post;
 		onclick?: (event: MouseEvent) => void;
@@ -41,6 +46,39 @@
 		Math.max(Math.min(Math.round(ROWS_PER_SQUARE / ratio), ROWS_PER_SQUARE / MAX_RATIO), 2)
 	);
 	let previewSrc = $derived(isImage(post.sample_url) ? post.sample_url : post.preview_url);
+	let isSeen = $derived(seenPostsStore.ids.has(post.id));
+
+	let postElement: HTMLLIElement;
+	let isVisible = $state(false);
+
+	onMount(() => {
+		const observer = new IntersectionObserver(
+			(entries) => {
+				for (const entry of entries) {
+					isVisible = entry.isIntersecting && entry.intersectionRatio >= 0.3;
+				}
+			},
+			{ threshold: [0, 0.3] }
+		);
+
+		observer.observe(postElement);
+
+		return () => observer.disconnect();
+	});
+
+	$effect(() => {
+		const enabled = seenTrackingEnabled.value;
+		const visible = isVisible;
+		const alreadySeen = seenPostsStore.ids.has(post.id);
+
+		if (!enabled || !visible || alreadySeen) return;
+
+		const timeout = window.setTimeout(() => {
+			seenPostsStore.markSeen(post.id);
+		}, 500);
+
+		return () => window.clearTimeout(timeout);
+	});
 
 	const onkeydown: KeyboardEventHandler<HTMLElement> = (event) => {
 		if (keybindFsEnter(event)) {
@@ -58,6 +96,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_to_interactive_role -->
 <li
+	bind:this={postElement}
 	id={getPostId(post.id)}
 	class="post"
 	style="grid-row: span {rows};"
@@ -75,6 +114,9 @@
 		width={post.width}
 		height={post.height}
 	/>
+	{#if isSeen}
+		<div class="seen" title="Already seen" aria-label="Already seen">👁️</div>
+	{/if}
 	{#if post.type === 'video'}
 		<div class="indicator">
 			<img src={playSrc} alt="Play video" width="16" height="32" style:margin-left="4px" />
@@ -140,6 +182,20 @@
 		img {
 			margin-left: 4px;
 		}
+	}
+
+	.seen {
+		grid-column: 3 / 4;
+		grid-row: 1 / 2;
+		justify-self: end;
+		align-self: start;
+		z-index: 1;
+
+		background-color: #000a;
+		padding: var(--tiny-gap);
+		border-radius: 0 var(--border-radius-small) 0 var(--border-radius-small);
+		font-size: 0.85rem;
+		line-height: 1;
 	}
 
 	.summary {
