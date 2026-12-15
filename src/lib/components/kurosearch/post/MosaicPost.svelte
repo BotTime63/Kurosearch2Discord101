@@ -1,10 +1,12 @@
 
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { formatCount } from '#lib/logic/format-count';
 	import { getPostId } from '#lib/logic/id-utils';
 	import { keybindFsEnter } from '#lib/logic/keybinds/keyboard-utils';
 	import { isImage } from '#lib/logic/media-utils';
 	import { seenPostsStore } from '#lib/store/seen-posts.state.svelte';
+	import { seenTrackingEnabled } from '#lib/store/post-filter.state.svelte';
 	import { calculateAspectRatio } from './ratio';
 
 	const maxRatio = 1 / 3;
@@ -17,12 +19,46 @@
 
 	let { post, onclick }: Props = $props();
 
+	let mediaElement: HTMLDivElement;
+	let isVisible = $state(false);
+
 	let ratio = $derived(calculateAspectRatio(post.width, post.height));
 	let rows = $derived(
 		Math.max(Math.min(Math.round(rowsPerSquare / ratio), rowsPerSquare / maxRatio), 2)
 	);
 	let previewSrc = $derived(isImage(post.sample_url) ? post.sample_url : post.preview_url);
 	let isSeen = $derived(seenPostsStore.ids.has(post.id));
+
+	onMount(() => {
+		const observer = new IntersectionObserver(
+			(entries) => {
+				for (const entry of entries) {
+					isVisible = entry.isIntersecting && entry.intersectionRatio >= 0.3;
+				}
+			},
+			{ threshold: [0, 0.3] }
+		);
+
+		observer.observe(mediaElement);
+
+		return () => observer.disconnect();
+	});
+
+	$effect(() => {
+		const enabled = seenTrackingEnabled.value;
+		const visible = isVisible;
+		const alreadySeen = seenPostsStore.ids.has(post.id);
+
+		if (!enabled || !visible || alreadySeen) {
+			return;
+		}
+
+		const timeout = window.setTimeout(() => {
+			seenPostsStore.markSeen(post.id);
+		}, 500);
+
+		return () => window.clearTimeout(timeout);
+	});
 
 	const onkeydown = (event: KeyboardEvent) => {
 		if (keybindFsEnter(event)) {
@@ -36,6 +72,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 <div
+	bind:this={mediaElement}
 	id={getPostId(post.id)}
 	class="post"
 	style="grid-row: span {rows};"
