@@ -27,5 +27,6 @@ export enum StorageKey {
 	DataSaver = 'kurosearch:data-saver',
 	HideSeenPosts = 'kurosearch:hide-seen-posts',
 	HideFavouritedPosts = 'kurosearch:hide-favourited-posts',
-	SeenTrackingEnabled = 'kurosearch:seen-tracking-enabled'
+	SeenTrackingEnabled = 'kurosearch:seen-tracking-enabled',
+	PostFilteringEnabled = 'kurosearch:post-filtering-enabled'
 }
