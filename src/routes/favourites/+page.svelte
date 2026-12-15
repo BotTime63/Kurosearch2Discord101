@@ -4,8 +4,21 @@
 	import SimpleTag from '#lib/components/kurosearch/tag-simple/SimpleTag.svelte';
 	import PageGeneric from '#lib/components/pure/page-generic/PageGeneric.svelte';
 	import Preference from '#lib/components/pure/preference/Preference.svelte';
-	import { favouritePostsStore } from '#lib/store/favourite-posts.state.svelte';
 	import Select from '#lib/components/pure/select/Select.svelte';
+	import Checkbox from '#lib/components/pure/checkbox/Checkbox.svelte';
+	import TextButton from '#lib/components/pure/button-text/TextButton.svelte';
+	import ConfirmDialog from '#lib/components/kurosearch/dialog-confirm/ConfirmDialog.svelte';
+
+	import { favouritePostsStore } from '#lib/store/favourite-posts.state.svelte';
+	import { seenPostsStore } from '#lib/store/seen-posts.state.svelte';
+
+	import {
+		hideSeenPosts,
+		hideFavouritedPosts,
+		seenTrackingEnabled,
+		postFilteringEnabled
+	} from '#lib/store/post-filter.state.svelte';
+
 	import {
 		computeFavourteTags as computeFavouriteTags,
 		TAG_FILTER_OPTIONS,
@@ -15,8 +28,10 @@
 		type FavouriteTagSort,
 		type TagTypeFilter
 	} from './favourite-tags';
+
 	import { activeTags } from '#lib/store';
 	import { addOrReplace, removeByName } from '#lib/logic/array-ops';
+
 	import {
 		triggerDiscordSend,
 		syncFavouriteWithGitHub
@@ -28,6 +43,7 @@
 
 	let actionBusy = $state(false);
 	let actionMessage = $state('');
+	let showClearSeenDialog = $state(false);
 
 	let message = $derived.by(() => {
 		if (favouritePostsStore.ids.size == 0) {
@@ -108,10 +124,9 @@
 <PageGeneric title="Favourites">
 	<Preference title="Info" description={message}></Preference>
 
-	<!-- Larger quick-action buttons at the top -->
 	<Preference
 		title="Quick Actions"
-		description="Quickly sync your favourites or send your queued posts to Discord."
+		description="Quickly sync your favourites, send queued posts to Discord, and manage seen posts."
 	>
 		<div class="quick-actions">
 			<button
@@ -133,12 +148,59 @@
 			</button>
 		</div>
 
+		<div class="seen-controls">
+			<h3>Seen Posts & Filtering</h3>
+
+			<p class="seen-description">
+				Control which posts appear in your search results and manage your viewing history.
+			</p>
+
+			<div class="seen-toggle-list">
+				<Checkbox
+					id="favourites-post-filtering"
+					bind:checked={postFilteringEnabled.value}
+				>
+					Enable Post Filtering
+				</Checkbox>
+
+				<Checkbox
+					id="favourites-hide-seen"
+					bind:checked={hideSeenPosts.value}
+				>
+					Hide Seen Posts
+				</Checkbox>
+
+				<Checkbox
+					id="favourites-hide-favourited"
+					bind:checked={hideFavouritedPosts.value}
+				>
+					Hide Favourited Posts
+				</Checkbox>
+
+				<Checkbox
+					id="favourites-seen-tracking"
+					bind:checked={seenTrackingEnabled.value}
+				>
+					Track Seen Posts
+				</Checkbox>
+			</div>
+
+			<TextButton
+				title="Clear seen history"
+				class="mixin-secondary"
+				onclick={() => {
+					showClearSeenDialog = true;
+				}}
+			>
+				Clear Seen History
+			</TextButton>
+		</div>
+
 		{#if actionMessage}
 			<p class="action-message" aria-live="polite">{actionMessage}</p>
 		{/if}
 	</Preference>
 
-	<!-- Original buttons retained -->
 	<Preference
 		title="Discord & GitHub"
 		description="Manage your saved favourites and send your queue to Discord."
@@ -161,10 +223,12 @@
 					Filter Tags
 					<Select options={TAG_FILTER_OPTIONS} bind:value={tagFilter} id="fav-tag-filter" />
 				</label>
+
 				<label>
 					Order Tags
 					<Select options={TAG_SORT_OPTIONS} bind:value={tagSort} id="fav-tag-order" />
 				</label>
+
 				<label>
 					Limit Tags
 					<Select options={TAG_LIMIT_OPTIONS} bind:value={tagLimit} id="fav-tag-limit" />
@@ -213,6 +277,15 @@
 		</Preference>
 	{/if}
 </PageGeneric>
+
+<ConfirmDialog
+	bind:open={showClearSeenDialog}
+	title="Clear Seen History"
+	warning="This will permanently clear your saved seen-post history on this device and request that the GitHub backup be cleared too. Are you sure?"
+	labelConfirm="Yes, clear history"
+	labelCancel="Cancel"
+	onconfirm={() => seenPostsStore.clearAll()}
+/>
 
 <style>
 	.quick-actions {
@@ -272,6 +345,30 @@
 		opacity: 0.5;
 		cursor: wait;
 		transform: none;
+	}
+
+	.seen-controls {
+		margin-block-start: var(--grid-gap);
+		padding: 1rem;
+		border: 1px solid var(--background-2);
+		border-radius: var(--border-radius-small);
+	}
+
+	.seen-controls h3 {
+		margin: 0;
+		font-size: 1.05rem;
+	}
+
+	.seen-description {
+		margin-block: 0.5rem 1rem;
+		opacity: 0.8;
+	}
+
+	.seen-toggle-list {
+		display: flex;
+		flex-direction: column;
+		gap: 0.75rem;
+		margin-block-end: 1rem;
 	}
 
 	.actions {
