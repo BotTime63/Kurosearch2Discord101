@@ -20,8 +20,12 @@ function fail(message) {
 }
 
 function isValidHttpUrl(value) {
+	if (typeof value !== 'string' || !value.trim()) {
+		return false;
+	}
+
 	try {
-		const url = new URL(value);
+		const url = new URL(value.trim());
 		return url.protocol === 'http:' || url.protocol === 'https:';
 	} catch {
 		return false;
@@ -53,8 +57,33 @@ if (operation === 'add') {
 		fail('Could not parse links, files, or metadata JSON.');
 	}
 
-	if (!Array.isArray(links) || !links.every(isValidHttpUrl)) {
-		fail('Links must be an array of valid HTTP or HTTPS URLs.');
+	if (!Array.isArray(links)) {
+		fail('Links must be a JSON array.');
+	}
+
+	// Keep valid URLs and ignore standalone source labels
+	// such as "bluesky:" and "deviantart:".
+	const originalLinkCount = links.length;
+
+	links = [
+		...new Set(
+			links
+				.filter(isValidHttpUrl)
+				.map((link) => link.trim())
+		)
+	];
+
+	const discardedLinkCount =
+		originalLinkCount - links.length;
+
+	if (discardedLinkCount > 0) {
+		console.log(
+			`Ignored ${discardedLinkCount} invalid or duplicate link entries.`
+		);
+	}
+
+	if (!links.includes(fileUrl.trim())) {
+		links.push(fileUrl.trim());
 	}
 
 	if (
