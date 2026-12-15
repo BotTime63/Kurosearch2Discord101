@@ -18,6 +18,7 @@ const discordUrl =
   `https://discord.com/api/v10/channels/${channelId}/messages`;
 
 const separator = '--------------------';
+const MAX_MEDIA_BYTES = 24 * 1024 * 1024;
 
 function fail(message) {
   throw new Error(message);
@@ -68,6 +69,18 @@ function saveState(favourites) {
   saveStatus();
 }
 
+function isHttpUrl(value) {
+  if (typeof value !== 'string') return false;
+
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+// Preserve the existing URL queue, including media URLs.
 function getLinks(post) {
   const links = [
     ...(Array.isArray(post.links) ? post.links : []),
@@ -79,19 +92,84 @@ function getLinks(post) {
 
   links.unshift(`https://kurosearch.com/post?id=${post.id}`);
 
-  return [...new Set(links.filter((value) => {
-    if (typeof value !== 'string') return false;
-
-    try {
-      const url = new URL(value);
-      return url.protocol === 'https:' || url.protocol === 'http:';
-    } catch {
-      return false;
-    }
-  }))];
+  return [...new Set(links.filter(isHttpUrl))];
 }
 
-function makePostMessage(post) {
+function getMediaVariants(post) {
+  const files =
+    post.files && typeof post.files === 'object'
+      ? post.files
+      : {};
+
+  const variants = [
+    {
+      key: 'main',
+      label: 'main',
+      url: files.original || post.file_url
+    },
+    {
+      key: 'sample',
+      label: 'sample',
+      url: files.sample || post.sample_url
+    },
+    {
+      key: 'thumbnail',
+      label: 'thumbnail',
+      url: files.preview || post.preview_url
+    }
+  ];
+
+  const seen = new Set();
+
+  return variants.filter((variant) => {
+    if (!isHttpUrl(variant.url)) return false;
+    if (seen.has(variant.url)) return false;
+
+    seen.add(variant.url);
+    return true;
+  });
+}
+
+function getSpecialLinks(links) {
+  let rule34 = null;
+  let artistX = null;
+
+  for (const link of links) {
+    let hostname;
+
+    try {
+      hostname = new URL(link).hostname.toLowerCase();
+    } catch {
+      continue;
+    }
+
+    if (
+      !rule34 &&
+      (hostname.includes('rule34.xxx') ||
+        hostname.includes('rule34.paheal.net'))
+    ) {
+      rule34 = link;
+    }
+
+    if (
+      !artistX &&
+      (hostname === 'x.com' ||
+        hostname.endsWith('.x.com') ||
+        hostname === 'twitter.com' ||
+        hostname.endsWith('.twitter.com'))
+    ) {
+      artistX = link;
+    }
+  }
+
+  return {
+    kurosearch: `https://kurosearch.com/post?id=${links.length ? '' : ''}`,
+    rule34,
+    artistX
+  };
+}
+
+function makePostMessage(post, links) {
   const metadata =
     post.metadata && typeof post.metadata === 'object'
       ? post.metadata
@@ -108,10 +186,16 @@ function makePostMessage(post) {
     post.metadata = metadata;
   }
 
+  const kurosearchLink =
+    `https://kurosearch.com/post?id=${post.id}`;
+
+  const specialLinks = getSpecialLinks(links);
+
   const lines = [
-    `**${metadata.random_number}**`,
-    `**${post.id}**`,
-    `Title: ${metadata.title || `Kurosearch Post ${post.id}`}`,
+    `**${metadata.random_number} — ${metadata.title || `Kurosearch Post ${post.id}`}**`,
+    '',
+    `KuroSearch: ${kurosearchLink}`,
+    `Post ID: ${post.id}`,
     `Score: ${metadata.score ?? 'Unknown'}`
   ];
 
@@ -138,26 +222,236 @@ function makePostMessage(post) {
     lines.push(`Tags: ${metadata.tags.join(', ')}`);
   }
 
-  return lines.join('\n');
-}
-
-async function sendDiscordMessage(content) {
-  if (content.length > 2000) {
-    fail('A Discord message exceeded the 2000-character limit.');
+  if (specialLinks.rule34) {
+    lines.push(`Rule34: ${specialLinks.rule34}`);
   }
 
+  if (specialLinks.artistX) {
+    lines.push(`Artist (X): ${specialLinks.artistX}`);
+  }
+
+  let message = lines.join('\n');
+
+  // Keep the message within Discord's content limit.
+  if (message.length > 1950) {
+    message = message.slice(0, 1940) + '\n…';
+  }
+
+  return message;
+}
+
+function makeButtons(post, links) {
+  const kurosearchLink =
+    `https://kurosearch.com/post?id=${post.id}`;
+
+  const specialLinks = getSpecialLinks(links);
+
+  const buttons = [
+    {
+      type: 2,
+      style: 5,
+      label: 'KuroSearch',
+      url: kurosearchLink
+    }
+  ];
+
+  if (specialLinks.rule34) {
+    buttons.push({
+      type: 2,
+      style: 5,
+      label: 'Rule34',
+      url: specialLinks.rule34
+    });
+  }
+
+  if (specialLinks.artistX) {
+    buttons.push({
+      type: 2,
+      style: 5,
+      label: 'Artist (X)',
+      url: specialLinks.artistX
+    });
+  }
+
+  return [
+    {
+      type: 1,
+      components: buttons
+    }
+  ];
+}
+
+function safeSlug(value) {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 35) || 'unknown';
+}
+
+function getCharacterSlug(post) {
+  const characters = post.metadata?.characters;
+
+  if (!Array.isArray(characters) || characters.length === 0) {
+    return 'unknown-character';
+  }
+
+  return safeSlug(characters[0]);
+}
+
+function getFileExtension(url, contentType) {
+  const mimeExtensions = {
+    'image/jpeg': 'jpg',
+    'image/png': 'png',
+    'image/gif': 'gif',
+    'image/webp': 'webp',
+    'image/avif': 'avif',
+    'video/mp4': 'mp4',
+    'video/webm': 'webm'
+  };
+
+  const mime = String(contentType || '')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+
+  if (mimeExtensions[mime]) {
+    return mimeExtensions[mime];
+  }
+
+  try {
+    const extension = path.extname(new URL(url).pathname)
+      .replace('.', '')
+      .toLowerCase();
+
+    if (/^[a-z0-9]{2,5}$/.test(extension)) {
+      return extension;
+    }
+  } catch {
+    // Use the fallback extension below.
+  }
+
+  return 'jpg';
+}
+
+function makeFilename(post, variant, url, contentType) {
+  const extension = getFileExtension(url, contentType);
+  const character = getCharacterSlug(post);
+  const postId = safeSlug(post.id);
+
+  return `${postId}-${character}-${variant}.${extension}`;
+}
+
+async function downloadMedia(url, post, variant) {
+  try {
+    const response = await fetch(url, {
+      signal: AbortSignal.timeout(30000),
+      headers: {
+        'User-Agent': 'KurosearchDiscordBot/1.0'
+      }
+    });
+
+    if (!response.ok) {
+      console.log(
+        `Could not download ${variant} for post ${post.id}: HTTP ${response.status}`
+      );
+
+      return null;
+    }
+
+    const contentType =
+      response.headers.get('content-type') || '';
+
+    if (
+      !contentType.startsWith('image/') &&
+      !contentType.startsWith('video/')
+    ) {
+      console.log(
+        `Skipping ${variant} for post ${post.id}: unsupported content type ${contentType}`
+      );
+
+      return null;
+    }
+
+    const declaredLength = Number(
+      response.headers.get('content-length')
+    );
+
+    if (
+      Number.isFinite(declaredLength) &&
+      declaredLength > MAX_MEDIA_BYTES
+    ) {
+      console.log(
+        `Skipping ${variant} for post ${post.id}: file exceeds the size limit.`
+      );
+
+      return null;
+    }
+
+    const buffer = Buffer.from(await response.arrayBuffer());
+
+    if (buffer.length === 0 || buffer.length > MAX_MEDIA_BYTES) {
+      console.log(
+        `Skipping ${variant} for post ${post.id}: empty or oversized file.`
+      );
+
+      return null;
+    }
+
+    const filename = makeFilename(
+      post,
+      variant,
+      url,
+      contentType
+    );
+
+    return {
+      buffer,
+      filename,
+      contentType,
+      description: `Kurosearch post ${post.id} — ${variant}`
+    };
+  } catch (error) {
+    console.log(
+      `Media download failed for post ${post.id} (${variant}): ${error.message}`
+    );
+
+    return null;
+  }
+}
+
+async function sendDiscordPayload(payload, file = null) {
   for (let attempt = 1; attempt <= 6; attempt++) {
+    let body;
+    const headers = {
+      Authorization: `Bot ${botToken}`
+    };
+
+    if (file) {
+      const form = new FormData();
+
+      form.append('payload_json', JSON.stringify(payload));
+
+      form.append(
+        'files[0]',
+        new Blob([file.buffer], {
+          type: file.contentType
+        }),
+        file.filename
+      );
+
+      body = form;
+      // Do not manually set Content-Type.
+      // fetch supplies the multipart boundary.
+    } else {
+      headers['Content-Type'] = 'application/json';
+      body = JSON.stringify(payload);
+    }
+
     const response = await fetch(discordUrl, {
       method: 'POST',
-      headers: {
-        Authorization: `Bot ${botToken}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        content,
-        allowed_mentions: { parse: [] },
-        flags: 4
-      })
+      headers,
+      body
     });
 
     if (response.ok) {
@@ -187,11 +481,60 @@ async function sendDiscordMessage(content) {
   fail('Discord rate limit retries exceeded.');
 }
 
-function getFingerprint(post, message, links) {
+async function sendDiscordMessage(content) {
+  if (content.length > 2000) {
+    fail('A Discord message exceeded the 2000-character limit.');
+  }
+
+  await sendDiscordPayload({
+    content,
+    allowed_mentions: { parse: [] }
+  });
+}
+
+async function sendDiscordMessageWithFile(content, file) {
+  await sendDiscordPayload(
+    {
+      content,
+      allowed_mentions: { parse: [] },
+      attachments: [
+        {
+          id: 0,
+          filename: file.filename,
+          description: file.description
+        }
+      ]
+    },
+    file
+  );
+}
+
+async function sendMainPostMessage(post, message, links, heroFile) {
+  const payload = {
+    content: message,
+    allowed_mentions: { parse: [] },
+    components: makeButtons(post, links)
+  };
+
+  if (heroFile) {
+    payload.attachments = [
+      {
+        id: 0,
+        filename: heroFile.filename,
+        description: heroFile.description
+      }
+    ];
+  }
+
+  await sendDiscordPayload(payload, heroFile);
+}
+
+function getFingerprint(post, message, links, media) {
   const content = JSON.stringify({
     id: post.id,
     message,
-    links
+    links,
+    media
   });
 
   return createHash('sha256')
@@ -199,19 +542,37 @@ function getFingerprint(post, message, links) {
     .digest('hex');
 }
 
-function prepareDelivery(post, message, links) {
-  const fingerprint = getFingerprint(post, message, links);
+function prepareDelivery(post, message, links, media) {
+  const fingerprint = getFingerprint(
+    post,
+    message,
+    links,
+    media
+  );
+
   const existing = post.discord_delivery;
 
   if (
     !existing ||
     existing.fingerprint !== fingerprint
   ) {
+    // Preserve successfully sent URL messages from the old format.
+    const previousLinks =
+      Array.isArray(existing?.sent_links)
+        ? existing.sent_links
+        : [];
+
+    const previousSeparator =
+      existing?.separator_sent === true;
+
     post.discord_delivery = {
       fingerprint,
       metadata_sent: false,
-      sent_links: [],
-      separator_sent: false
+      sent_links: previousLinks,
+      separator_sent: previousSeparator,
+      sent_media: [],
+      skipped_media: [],
+      media_prepared: false
     };
   }
 
@@ -219,6 +580,14 @@ function prepareDelivery(post, message, links) {
 
   if (!Array.isArray(delivery.sent_links)) {
     delivery.sent_links = [];
+  }
+
+  if (!Array.isArray(delivery.sent_media)) {
+    delivery.sent_media = [];
+  }
+
+  if (!Array.isArray(delivery.skipped_media)) {
+    delivery.skipped_media = [];
   }
 
   return delivery;
@@ -269,51 +638,119 @@ function commitQueueChanges() {
   console.log('Updated Discord status and queue on GitHub.');
 }
 
-async function main() {
-  let favourites = [];
+async function prepareHero(post, media) {
+  // Try the original first, then sample, then thumbnail.
+  for (const preferredKey of ['main', 'sample', 'thumbnail']) {
+    const variant = media.find(
+      (item) => item.key === preferredKey
+    );
 
+    if (!variant) continue;
+
+    const file = await downloadMedia(
+      variant.url,
+      post,
+      variant.label
+    );
+
+    if (file) {
+      return {
+        variant,
+        file
+      };
+    }
+  }
+
+  return null;
+}
+
+async function sendRemainingMedia(post, media, delivery, hero) {
+  for (const variant of media) {
+    if (hero && variant.url === hero.variant.url) {
+      continue;
+    }
+
+    if (delivery.sent_media.includes(variant.key)) {
+      continue;
+    }
+
+    if (delivery.skipped_media.includes(variant.key)) {
+      continue;
+    }
+
+    const file = await downloadMedia(
+      variant.url,
+      post,
+      variant.label
+    );
+
+    if (!file) {
+      delivery.skipped_media.push(variant.key);
+      saveState(currentFavourites);
+      continue;
+    }
+
+    await sendDiscordMessageWithFile(
+      `Post ${post.id} — ${variant.label}`,
+      file
+    );
+
+    delivery.sent_media.push(variant.key);
+    saveState(currentFavourites);
+
+    console.log(
+      `Sent ${variant.label} attachment for post ${post.id}.`
+    );
+  }
+}
+
+let currentFavourites = [];
+
+async function main() {
   try {
     if (!botToken || !channelId) {
       fail('Missing Discord bot token or channel ID secret.');
     }
 
     if (fs.existsSync(dataFile)) {
-      favourites = JSON.parse(
+      currentFavourites = JSON.parse(
         fs.readFileSync(dataFile, 'utf8')
       );
     }
 
-    if (!Array.isArray(favourites)) {
+    if (!Array.isArray(currentFavourites)) {
       fail('favourites.json must contain a JSON array.');
     }
 
     status = {
       ...status,
       status: 'running',
-      queue_count: favourites.length,
+      queue_count: currentFavourites.length,
       last_attempt_at: new Date().toISOString(),
       last_message: 'Discord sending is in progress.',
       failed_post_id: null,
       completed_posts: 0
     };
 
-    saveState(favourites);
+    saveState(currentFavourites);
 
-    if (favourites.length === 0) {
+    if (currentFavourites.length === 0) {
       status.status = 'success';
       status.last_message = 'No favourites waiting to be sent.';
-      saveState(favourites);
+      saveState(currentFavourites);
 
       console.log('No favourites waiting to be sent.');
       return;
     }
 
-    console.log(`Found ${favourites.length} queued favourites.`);
+    console.log(
+      `Found ${currentFavourites.length} queued favourites.`
+    );
 
     let completedCount = 0;
 
-    while (favourites.length > 0) {
-      const post = favourites[0];
+    while (currentFavourites.length > 0) {
+      const post = currentFavourites[0];
 
       if (!post || !post.id) {
         fail('Found a favourite with a missing post ID.');
@@ -321,14 +758,21 @@ async function main() {
 
       console.log(`Preparing Kurosearch post ${post.id}...`);
 
-      const message = makePostMessage(post);
       const links = getLinks(post);
-      const delivery = prepareDelivery(post, message, links);
+      const media = getMediaVariants(post);
+      const message = makePostMessage(post, links);
 
-      // Save the checkpoint structure before sending anything.
-      saveState(favourites);
+      const delivery = prepareDelivery(
+        post,
+        message,
+        links,
+        media
+      );
 
-      // Persistent separator checkpoint across workflow runs.
+      // Save checkpoint structure before sending anything.
+      saveState(currentFavourites);
+
+      // Preserve the separator between completed posts.
       if (
         status.previous_post_completed &&
         !delivery.separator_sent
@@ -336,22 +780,63 @@ async function main() {
         await sendDiscordMessage(separator);
 
         delivery.separator_sent = true;
-        saveState(favourites);
+        saveState(currentFavourites);
       }
 
-      // Send metadata only if Discord has not already accepted it.
+      // Download and attach the hero image to the metadata message.
       if (!delivery.metadata_sent) {
-        await sendDiscordMessage(message);
+        const hero = await prepareHero(post, media);
+
+        await sendMainPostMessage(
+          post,
+          message,
+          links,
+          hero?.file || null
+        );
 
         delivery.metadata_sent = true;
-        saveState(favourites);
+        delivery.hero_variant = hero?.variant.key || null;
 
-        console.log(`Metadata sent for post ${post.id}.`);
+        saveState(currentFavourites);
 
-        // Controlled test: fail after metadata is safely checkpointed.
+        console.log(
+          `Main message sent for post ${post.id}.`
+        );
+
         if (simulateFailureAfterMetadata) {
           fail('TEST: Simulated failure after metadata checkpoint.');
         }
+
+        // Send other available media variants as separate messages.
+        await sendRemainingMedia(
+          post,
+          media,
+          delivery,
+          hero
+        );
+      } else {
+        // Resume media delivery if the main message was already sent.
+        let hero = null;
+
+        if (delivery.hero_variant) {
+          const heroVariant = media.find(
+            (item) => item.key === delivery.hero_variant
+          );
+
+          if (heroVariant) {
+            hero = {
+              variant: heroVariant,
+              file: null
+            };
+          }
+        }
+
+        await sendRemainingMedia(
+          post,
+          media,
+          delivery,
+          hero
+        );
       }
 
       // Send only URLs that have not already succeeded.
@@ -363,13 +848,13 @@ async function main() {
         await sendDiscordMessage(link);
 
         delivery.sent_links.push(link);
-        saveState(favourites);
+        saveState(currentFavourites);
 
         console.log(`URL sent for post ${post.id}.`);
       }
 
       // All messages succeeded. Remove the favourite.
-      favourites.shift();
+      currentFavourites.shift();
 
       completedCount++;
 
@@ -381,10 +866,10 @@ async function main() {
       status.failed_post_id = null;
       status.previous_post_completed = true;
 
-      saveState(favourites);
+      saveState(currentFavourites);
 
       console.log(
-        `Post ${post.id} completed. ${favourites.length} remaining.`
+        `Post ${post.id} completed. ${currentFavourites.length} remaining.`
       );
     }
 
@@ -394,7 +879,7 @@ async function main() {
 
     status.failed_post_id = null;
 
-    saveState(favourites);
+    saveState(currentFavourites);
 
     console.log(
       `Finished. Successfully sent ${completedCount} posts.`
@@ -403,16 +888,17 @@ async function main() {
     console.error('Discord sending stopped:', error.message);
 
     status.status = 'failure';
-    status.queue_count = favourites.length;
+    status.queue_count = currentFavourites.length;
     status.last_message = String(error.message);
     status.completed_posts =
       status.completed_posts || 0;
 
-    if (favourites.length > 0) {
-      status.failed_post_id = favourites[0]?.id ?? null;
+    if (currentFavourites.length > 0) {
+      status.failed_post_id =
+        currentFavourites[0]?.id ?? null;
     }
 
-    saveState(favourites);
+    saveState(currentFavourites);
 
     throw error;
   } finally {
