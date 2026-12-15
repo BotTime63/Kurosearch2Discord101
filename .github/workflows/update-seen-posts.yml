@@ -1,0 +1,58 @@
+
+name: Update Kurosearch Seen Posts
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Add seen posts or clear history
+        required: true
+        type: choice
+        options:
+          - add
+          - clear
+      post_ids_json:
+        description: JSON array of seen post IDs
+        required: false
+        default: '[]'
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: seen-posts-data-main
+  cancel-in-progress: false
+
+jobs:
+  update-seen-posts:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Update seen posts
+        run: node scripts/update-seen-posts.js
+        env:
+          OPERATION: ${{ inputs.operation }}
+          POST_IDS_JSON: ${{ inputs.post_ids_json }}
+
+      - name: Commit updated seen posts
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/seen-posts.json
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "Update seen posts history"
+            git push
+          fi
