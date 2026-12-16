@@ -11,7 +11,8 @@ const filesJson = process.env.FILES_JSON;
 const metadataJson = process.env.METADATA_JSON || '{}';
 
 const dataDirectory = path.join(process.cwd(), 'data');
-const dataFile = path.join(dataDirectory, 'favourites.json');
+const favouritesFile = path.join(dataDirectory, 'favourites.json');
+const queueFile = path.join(dataDirectory, 'discord-queue.json');
 const statusFile = path.join(dataDirectory, 'discord-status.json');
 
 function fail(message) {
@@ -29,6 +30,24 @@ function isValidHttpUrl(value) {
 		return url.protocol === 'http:' || url.protocol === 'https:';
 	} catch {
 		return false;
+	}
+}
+
+function readArray(file, name) {
+	if (!fs.existsSync(file)) {
+		return [];
+	}
+
+	try {
+		const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+
+		if (!Array.isArray(value)) {
+			fail(`${name} must contain a JSON array.`);
+		}
+
+		return value;
+	} catch (error) {
+		fail(`Could not read ${name}: ${error.message}`);
 	}
 }
 
@@ -61,8 +80,7 @@ if (operation === 'add') {
 		fail('Links must be a JSON array.');
 	}
 
-	// Keep valid URLs and ignore standalone source labels
-	// such as "bluesky:" and "deviantart:".
+	// Keep valid URLs and ignore standalone source labels.
 	const originalLinkCount = links.length;
 
 	links = [
@@ -73,8 +91,7 @@ if (operation === 'add') {
 		)
 	];
 
-	const discardedLinkCount =
-		originalLinkCount - links.length;
+	const discardedLinkCount = originalLinkCount - links.length;
 
 	if (discardedLinkCount > 0) {
 		console.log(
@@ -106,73 +123,106 @@ if (operation === 'add') {
 
 fs.mkdirSync(dataDirectory, { recursive: true });
 
-let favourites = [];
-
-if (fs.existsSync(dataFile)) {
-	try {
-		favourites = JSON.parse(fs.readFileSync(dataFile, 'utf8'));
-
-		if (!Array.isArray(favourites)) {
-			fail('favourites.json must contain a JSON array.');
-		}
-	} catch (error) {
-		fail(`Could not read favourites.json: ${error.message}`);
-	}
-}
+let favourites = readArray(favouritesFile, 'favourites.json');
+let queue = readArray(queueFile, 'discord-queue.json');
 
 if (operation === 'add') {
-	const existingIndex = favourites.findIndex(
+	const existingFavouriteIndex = favourites.findIndex(
+		(item) => String(item.id) === postId
+	);
+
+	const existingQueueIndex = queue.findIndex(
 		(item) => String(item.id) === postId
 	);
 
 	const existingFavourite =
-		existingIndex === -1 ? null : favourites[existingIndex];
+		existingFavouriteIndex === -1
+			? null
+			: favourites[existingFavouriteIndex];
+
+	const existingQueueItem =
+		existingQueueIndex === -1
+			? null
+			: queue[existingQueueIndex];
+
+	const randomNumber =
+		existingFavourite?.metadata?.random_number ??
+		existingQueueItem?.metadata?.random_number;
+
+	const updatedMetadata = {
+		...metadata,
+		...(Number.isInteger(randomNumber)
+			? { random_number: randomNumber }
+			: {})
+	};
 
 	const favourite = {
 		id: Number(postId),
 		links,
 		files,
-		metadata: {
-			...metadata,
-			...(Number.isInteger(existingFavourite?.metadata?.random_number)
-				? { random_number: existingFavourite.metadata.random_number }
-				: {})
-		}
+		metadata: updatedMetadata
 	};
 
-	// Preserve Discord delivery checkpoints for the sender to validate.
-	if (existingFavourite?.discord_delivery) {
-		favourite.discord_delivery = existingFavourite.discord_delivery;
+	if (existingFavouriteIndex === -1) {
+		favourites.push(favourite);
+		console.log(`Added post ${postId} to personal favourites.`);
+	} else {
+		favourites[existingFavouriteIndex] = favourite;
+		console.log(`Updated post ${postId} in personal favourites.`);
 	}
 
-	if (existingIndex === -1) {
-		favourites.push(favourite);
-		console.log(`Added post ${postId}.`);
+	// Keep Discord delivery checkpoints in the Discord queue only.
+	const queueItem = {
+		...favourite,
+		...(existingQueueItem?.discord_delivery
+			? { discord_delivery: existingQueueItem.discord_delivery }
+			: {})
+	};
+
+	if (existingQueueIndex === -1) {
+		queue.push(queueItem);
+		console.log(`Added post ${postId} to the Discord queue.`);
 	} else {
-		favourites[existingIndex] = favourite;
-		console.log(`Updated post ${postId}.`);
+		queue[existingQueueIndex] = queueItem;
+		console.log(`Updated post ${postId} in the Discord queue.`);
 	}
 } else {
-	const previousLength = favourites.length;
+	const previousFavouriteCount = favourites.length;
+	const previousQueueCount = queue.length;
 
 	favourites = favourites.filter(
 		(item) => String(item.id) !== postId
 	);
 
-	if (favourites.length < previousLength) {
-		console.log(`Removed post ${postId}.`);
+	queue = queue.filter(
+		(item) => String(item.id) !== postId
+	);
+
+	if (favourites.length < previousFavouriteCount) {
+		console.log(`Removed post ${postId} from personal favourites.`);
 	} else {
-		console.log(`Post ${postId} was not in the list.`);
+		console.log(`Post ${postId} was not in personal favourites.`);
+	}
+
+	if (queue.length < previousQueueCount) {
+		console.log(`Removed post ${postId} from the Discord queue.`);
 	}
 }
 
+// Save the two lists independently.
 fs.writeFileSync(
-	dataFile,
+	favouritesFile,
 	JSON.stringify(favourites, null, 2) + '\n',
 	'utf8'
 );
 
-// Update only the queue count, preserving all other Discord status fields.
+fs.writeFileSync(
+	queueFile,
+	JSON.stringify(queue, null, 2) + '\n',
+	'utf8'
+);
+
+// Update the queue count while preserving the other Discord status fields.
 let discordStatus;
 
 if (fs.existsSync(statusFile)) {
@@ -201,7 +251,7 @@ if (fs.existsSync(statusFile)) {
 	};
 }
 
-discordStatus.queue_count = favourites.length;
+discordStatus.queue_count = queue.length;
 
 fs.writeFileSync(
 	statusFile,
@@ -209,8 +259,8 @@ fs.writeFileSync(
 	'utf8'
 );
 
-console.log(`Total favourites: ${favourites.length}`);
-console.log(`Discord queue count updated: ${discordStatus.queue_count}`);
+console.log(`Total personal favourites: ${favourites.length}`);
+console.log(`Total Discord queue items: ${queue.length}`);
 
 execFileSync('git', ['config', 'user.name', 'github-actions[bot]']);
 
@@ -220,7 +270,12 @@ execFileSync('git', [
 	'41898282+github-actions[bot]@users.noreply.github.com'
 ]);
 
-execFileSync('git', ['add', 'data/favourites.json', 'data/discord-status.json']);
+execFileSync('git', [
+	'add',
+	'data/favourites.json',
+	'data/discord-queue.json',
+	'data/discord-status.json'
+]);
 
 const changes = spawnSync('git', ['diff', '--cached', '--quiet']);
 
@@ -230,12 +285,12 @@ if (changes.status === 0) {
 	execFileSync('git', [
 		'commit',
 		'-m',
-		'Update favourites and Discord queue count'
+		'Update personal favourites and Discord queue'
 	]);
 
 	execFileSync('git', ['push', 'origin', 'HEAD:main']);
 
-	console.log('Favourites and Discord queue count successfully updated on GitHub.');
+	console.log('Personal favourites and Discord queue successfully updated.');
 } else {
 	fail('Could not check Git changes.');
 }
