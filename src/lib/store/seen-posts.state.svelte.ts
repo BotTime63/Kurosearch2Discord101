@@ -310,6 +310,20 @@ class SeenPostsState {
 	async refreshFromGitHub(): Promise<boolean> {
 		if (!browser || this.syncInProgress) return false;
 
+		if (localStorage.getItem(PENDING_CLEAR_KEY) === 'true') {
+			console.warn(
+				'Cannot refresh seen posts while a GitHub clear operation is pending.'
+			);
+			return false;
+		}
+
+		if (this.pendingIds.length > 0) {
+			console.warn(
+				'Cannot refresh seen posts because local changes have not been uploaded yet.'
+			);
+			return false;
+		}
+
 		this.syncInProgress = true;
 
 		try {
@@ -328,15 +342,10 @@ class SeenPostsState {
 				await addSeenPost(id);
 			}
 
-			this.pendingIds = [];
-			this.savePendingIds();
-
 			if (this.syncTimer) {
 				clearTimeout(this.syncTimer);
 				this.syncTimer = undefined;
 			}
-
-			localStorage.removeItem(PENDING_CLEAR_KEY);
 
 			console.log(
 				`Refreshed ${remoteIds.length} seen-post IDs from GitHub.`
