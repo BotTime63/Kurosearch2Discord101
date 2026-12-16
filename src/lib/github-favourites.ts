@@ -5,8 +5,11 @@ let githubToken: string | null = null;
 
 const TOKEN_STORAGE_KEY = 'kurosearch_github_token';
 
+const GITHUB_RAW_BASE =
+	'https://raw.githubusercontent.com/BotTime63/Kurosearch2Discord101/main/data';
+
 type FavouriteOperation = 'add' | 'remove';
-type SeenPostsOperation = 'add' | 'clear';
+type SeenPostsOperation = 'add' | 'upload' | 'clear';
 
 type FavouritePost = Pick<
 	kurosearch.Post,
@@ -76,42 +79,66 @@ async function dispatchWorkflow(
 		return false;
 	}
 
-	const response = await fetch(
-		`https://api.github.com/repos/BotTime63/Kurosearch2Discord101/actions/workflows/${workflow}/dispatches`,
-		{
-			method: 'POST',
-			headers: {
-				Accept: 'application/vnd.github+json',
-				Authorization: `Bearer ${token}`,
-				'X-GitHub-Api-Version': '2022-11-28',
-				'Content-Type': 'application/json'
-			},
-			body: JSON.stringify({
-				ref: 'main',
-				inputs
-			})
+	try {
+		const response = await fetch(
+			`https://api.github.com/repos/BotTime63/Kurosearch2Discord101/actions/workflows/${workflow}/dispatches`,
+			{
+				method: 'POST',
+				headers: {
+					Accept: 'application/vnd.github+json',
+					Authorization: `Bearer ${token}`,
+					'X-GitHub-Api-Version': '2022-11-28',
+					'Content-Type': 'application/json'
+				},
+				body: JSON.stringify({
+					ref: 'main',
+					inputs
+				})
+			}
+		);
+
+		if (response.status === 204) return true;
+
+		const errorMessage = await response.text();
+
+		if (response.status === 401 || response.status === 403) {
+			clearGitHubToken();
 		}
-	);
 
-	if (response.status === 204) return true;
+		console.error(
+			`GitHub workflow ${workflow} failed:`,
+			response.status,
+			errorMessage
+		);
 
-	const errorMessage = await response.text();
+		window.alert(
+			`GitHub request failed (${response.status}). Check your GitHub token permissions.`
+		);
 
-	if (response.status === 401 || response.status === 403) {
-		clearGitHubToken();
+		return false;
+	} catch (error) {
+		console.error(`GitHub workflow ${workflow} request failed:`, error);
+		window.alert('Could not contact GitHub. Check your internet connection.');
+		return false;
 	}
+}
 
-	console.error(
-		`GitHub workflow ${workflow} failed:`,
-		response.status,
-		errorMessage
-	);
+async function fetchGitHubData<T>(file: string): Promise<T | null> {
+	try {
+		const response = await fetch(`${GITHUB_RAW_BASE}/${file}`, {
+			cache: 'no-store'
+		});
 
-	window.alert(
-		`GitHub request failed (${response.status}). Check your GitHub token permissions.`
-	);
+		if (!response.ok) {
+			throw new Error(`GitHub returned HTTP ${response.status}.`);
+		}
 
-	return false;
+		return (await response.json()) as T;
+	} catch (error) {
+		console.error(`Could not refresh ${file} from GitHub:`, error);
+		window.alert(`Could not refresh ${file} from GitHub. Please try again.`);
+		return null;
+	}
 }
 
 export async function triggerDiscordSend(): Promise<boolean> {
@@ -186,6 +213,39 @@ export async function syncFavouriteWithGitHub(
 	return success;
 }
 
+/* FAVOURITES: BULK OPERATIONS */
+
+export async function uploadFavouritePostsToGitHub(
+	posts: FavouritePost[]
+): Promise<boolean> {
+	return dispatchWorkflow('update-favourites.yml', {
+		operation: 'upload',
+		favourites_json: JSON.stringify(posts)
+	});
+}
+
+export async function refreshFavouritePostsFromGitHub(): Promise<FavouritePost[] | null> {
+	const favourites = await fetchGitHubData<unknown>('favourites.json');
+
+	if (!Array.isArray(favourites)) {
+		if (favourites !== null) {
+			window.alert('The GitHub favourites file has an unexpected format.');
+		}
+		return null;
+	}
+
+	return favourites as FavouritePost[];
+}
+
+export async function clearFavouritePostsOnGitHub(): Promise<boolean> {
+	return dispatchWorkflow('update-favourites.yml', {
+		operation: 'clear',
+		favourites_json: '[]'
+	});
+}
+
+/* SEEN POSTS: BULK OPERATIONS */
+
 export async function syncSeenPostsWithGitHub(
 	operation: SeenPostsOperation,
 	ids: number[] = []
@@ -194,4 +254,38 @@ export async function syncSeenPostsWithGitHub(
 		operation,
 		post_ids_json: JSON.stringify(ids)
 	});
+}
+
+export async function uploadSeenPostsToGitHub(
+	ids: number[]
+): Promise<boolean> {
+	return syncSeenPostsWithGitHub('upload', ids);
+}
+
+export async function refreshSeenPostsFromGitHub(): Promise<number[] | null> {
+	const data = await fetchGitHubData<{ seen_post_ids: unknown }>(
+		'seen-posts.json'
+	);
+
+	if (!data || !Array.isArray(data.seen_post_ids)) {
+		if (data !== null) {
+			window.alert('The GitHub seen-posts file has an unexpected format.');
+		}
+		return null;
+	}
+
+	if (
+		!data.seen_post_ids.every(
+			(id) => Number.isSafeInteger(id) && (id as number) > 0
+		)
+	) {
+		window.alert('The GitHub seen-posts file contains invalid post IDs.');
+		return null;
+	}
+
+	return data.seen_post_ids as number[];
+}
+
+export async function clearSeenPostsOnGitHub(): Promise<boolean> {
+	return syncSeenPostsWithGitHub('clear', []);
 }
