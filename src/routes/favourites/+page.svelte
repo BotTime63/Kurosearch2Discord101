@@ -271,7 +271,13 @@
 		<Preference title="Posts" description="All your favourite posts are listed here.">
 			<ol class="single-column">
 				{#each favouritePostsStore.posts as post (post.id)}
-					<SingleColumnPost {post} onfullscreen={() => {}} />
+					{#if
+						!postFilteringEnabled.value ||
+						!hideSeenPosts.value ||
+						!seenPostsStore.sessionStartIds.has(post.id)
+					}
+						<SingleColumnPost {post} onfullscreen={() => {}} />
+					{/if}
 				{/each}
 			</ol>
 		</Preference>
