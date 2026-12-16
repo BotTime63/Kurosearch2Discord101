@@ -21,6 +21,7 @@ const GITHUB_SEEN_POSTS_URL =
 
 class SeenPostsState {
 	ids: SvelteSet<number>;
+	sessionStartIds: SvelteSet<number>;
 	loaded = $state(false);
 
 	private pendingIds: number[] = [];
@@ -29,6 +30,7 @@ class SeenPostsState {
 
 	constructor() {
 		this.ids = new SvelteSet();
+		this.sessionStartIds = new SvelteSet();
 	}
 
 	private savePendingIds() {
@@ -125,12 +127,10 @@ class SeenPostsState {
 
 		if (!pendingClear) return false;
 
-		// Retry the remote clear if a GitHub token is available.
 		if (hasGitHubToken()) {
 			await syncSeenPostsWithGitHub('clear');
 		}
 
-		// Do not restore old history until the remote file is actually empty.
 		const remoteIds = await this.fetchRemoteIds();
 
 		if (remoteIds && remoteIds.length === 0) {
@@ -215,13 +215,24 @@ class SeenPostsState {
 			}
 
 			this.loadPendingIds();
-			this.loaded = true;
 
 			const clearStillPending = await this.processPendingClear();
 
-			if (clearStillPending) return;
+			if (!clearStillPending) {
+				await this.restoreFromGitHub();
+			}
 
-			await this.restoreFromGitHub();
+			// Freeze the history that existed when this app session began.
+			// New views update ids, but never enter this snapshot.
+			this.sessionStartIds.clear();
+
+			for (const id of this.ids) {
+				this.sessionStartIds.add(id);
+			}
+
+			// The store is ready only after local and remote history
+			// have been loaded and the session snapshot has been created.
+			this.loaded = true;
 
 			this.scheduleSync();
 		} catch (error) {
@@ -256,17 +267,15 @@ class SeenPostsState {
 				this.syncTimer = undefined;
 			}
 
-			// Record the clear request before changing local history.
 			localStorage.setItem(PENDING_CLEAR_KEY, 'true');
 
 			await clearSeenPosts();
 
 			this.ids.clear();
+			this.sessionStartIds.clear();
 			this.pendingIds = [];
 			this.savePendingIds();
 
-			// Request remote clearance. The marker stays until a later
-			// check confirms that GitHub's JSON file is actually empty.
 			if (hasGitHubToken()) {
 				await syncSeenPostsWithGitHub('clear');
 			}
