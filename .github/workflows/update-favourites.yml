@@ -5,32 +5,44 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Add or remove a favourite
+        description: Choose the favourites operation
         required: true
         type: choice
         options:
           - add
           - remove
+          - upload
+          - clear
+
       post_id:
-        description: Kurosearch post ID
-        required: true
+        description: Kurosearch post ID (for add or remove)
+        required: false
         type: string
+
       file_url:
-        description: Original file URL
+        description: Original file URL (for add)
         required: false
         type: string
+
       links_json:
-        description: JSON array of post links
+        description: JSON array of post links (for add)
         required: false
         type: string
+
       files_json:
-        description: JSON object of post files
+        description: JSON object of post files (for add)
         required: false
         type: string
+
       metadata_json:
-        description: JSON object of post metadata
+        description: JSON object of post metadata (for add)
         required: false
         default: '{}'
+        type: string
+
+      favourites_json:
+        description: Complete JSON array of personal favourites (for upload)
+        required: false
         type: string
 
 permissions:
@@ -64,3 +76,4 @@ jobs:
           LINKS_JSON: ${{ inputs.links_json }}
           FILES_JSON: ${{ inputs.files_json }}
           METADATA_JSON: ${{ inputs.metadata_json }}
+          FAVOURITES_JSON: ${{ inputs.favourites_json }}
