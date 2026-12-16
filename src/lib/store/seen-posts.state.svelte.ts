@@ -7,7 +7,10 @@ import {
 } from '#lib/indexeddb/idb';
 import {
 	hasGitHubToken,
-	syncSeenPostsWithGitHub
+	syncSeenPostsWithGitHub,
+	uploadSeenPostsToGitHub,
+	refreshSeenPostsFromGitHub,
+	clearSeenPostsOnGitHub
 } from '#lib/github-favourites';
 import { SvelteSet } from 'svelte/reactivity';
 
@@ -97,14 +100,15 @@ class SeenPostsState {
 				throw new Error('Invalid seen-post backup format.');
 			}
 
-			return [
-				...new Set(
-					data.seen_post_ids.filter(
-						(id): id is number =>
-							Number.isSafeInteger(id) && id > 0
-					)
+			if (
+				!data.seen_post_ids.every(
+					(id) => Number.isSafeInteger(id) && id > 0
 				)
-			];
+			) {
+				throw new Error('GitHub backup contains invalid post IDs.');
+			}
+
+			return [...new Set(data.seen_post_ids as number[])];
 		} catch (error) {
 			console.error('Failed to retrieve seen posts from GitHub:', error);
 			return null;
@@ -135,7 +139,7 @@ class SeenPostsState {
 		if (!pendingClear) return false;
 
 		if (hasGitHubToken()) {
-			await syncSeenPostsWithGitHub('clear');
+			await clearSeenPostsOnGitHub();
 		}
 
 		const remoteIds = await this.fetchRemoteIds();
@@ -307,19 +311,54 @@ class SeenPostsState {
 		}
 	}
 
+	async uploadAllToGitHub(): Promise<boolean> {
+		if (!browser || !this.loaded || this.syncInProgress) return false;
+
+		if (localStorage.getItem(PENDING_CLEAR_KEY) === 'true') {
+			window.alert('Finish the pending Clear operation before uploading.');
+			return false;
+		}
+
+		if (this.syncTimer) {
+			clearTimeout(this.syncTimer);
+			this.syncTimer = undefined;
+		}
+
+		this.syncInProgress = true;
+
+		try {
+			const allIds = [...this.ids].sort((a, b) => a - b);
+			const success = await uploadSeenPostsToGitHub(allIds);
+
+			if (success) {
+				window.alert(
+					'GitHub accepted the Seen Posts upload. Refresh after the workflow finishes to confirm the backup.'
+				);
+			}
+
+			return success;
+		} finally {
+			this.syncInProgress = false;
+
+			if (this.pendingIds.length > 0) {
+				this.scheduleSync(1000);
+			}
+		}
+	}
+
 	async refreshFromGitHub(): Promise<boolean> {
 		if (!browser || this.syncInProgress) return false;
 
 		if (localStorage.getItem(PENDING_CLEAR_KEY) === 'true') {
-			console.warn(
-				'Cannot refresh seen posts while a GitHub clear operation is pending.'
+			window.alert(
+				'Cannot refresh while a Clear operation is still pending.'
 			);
 			return false;
 		}
 
 		if (this.pendingIds.length > 0) {
-			console.warn(
-				'Cannot refresh seen posts because local changes have not been uploaded yet.'
+			window.alert(
+				'You have local Seen Posts changes waiting to upload. Upload them before refreshing.'
 			);
 			return false;
 		}
@@ -327,7 +366,7 @@ class SeenPostsState {
 		this.syncInProgress = true;
 
 		try {
-			const remoteIds = await this.fetchRemoteIds();
+			const remoteIds = await refreshSeenPostsFromGitHub();
 
 			if (!remoteIds) return false;
 
@@ -411,15 +450,17 @@ class SeenPostsState {
 		}
 	}
 
-	async clearAll() {
-		if (!browser) return;
+	async clearAll(): Promise<boolean> {
+		if (!browser || !this.loaded || this.syncInProgress) return false;
+
+		if (this.syncTimer) {
+			clearTimeout(this.syncTimer);
+			this.syncTimer = undefined;
+		}
+
+		this.syncInProgress = true;
 
 		try {
-			if (this.syncTimer) {
-				clearTimeout(this.syncTimer);
-				this.syncTimer = undefined;
-			}
-
 			localStorage.setItem(PENDING_CLEAR_KEY, 'true');
 
 			await clearSeenPosts();
@@ -430,10 +471,19 @@ class SeenPostsState {
 			this.savePendingIds();
 
 			if (hasGitHubToken()) {
-				await syncSeenPostsWithGitHub('clear');
+				const accepted = await clearSeenPostsOnGitHub();
+
+				if (accepted) {
+					console.log('GitHub accepted the Seen Posts clear operation.');
+				}
 			}
+
+			return true;
 		} catch (error) {
 			console.error('Failed to clear seen posts:', error);
+			return false;
+		} finally {
+			this.syncInProgress = false;
 		}
 	}
 }
