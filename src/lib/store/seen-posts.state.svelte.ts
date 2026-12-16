@@ -19,6 +19,13 @@ const SYNC_DELAY = 15000;
 const GITHUB_SEEN_POSTS_URL =
 	'https://raw.githubusercontent.com/BotTime63/Kurosearch2Discord101/main/data/seen-posts.json';
 
+export interface SeenSyncResult {
+	success: boolean;
+	synced: number;
+	remaining: number;
+	reason?: 'missing-token' | 'clear-pending' | 'already-running' | 'failed';
+}
+
 class SeenPostsState {
 	ids: SvelteSet<number>;
 	sessionStartIds: SvelteSet<number>;
@@ -202,6 +209,148 @@ class SeenPostsState {
 		}
 	}
 
+	async syncNow(): Promise<SeenSyncResult> {
+		if (!browser) {
+			return { success: false, synced: 0, remaining: 0, reason: 'failed' };
+		}
+
+		if (!hasGitHubToken()) {
+			return {
+				success: false,
+				synced: 0,
+				remaining: this.pendingIds.length,
+				reason: 'missing-token'
+			};
+		}
+
+		if (localStorage.getItem(PENDING_CLEAR_KEY) === 'true') {
+			return {
+				success: false,
+				synced: 0,
+				remaining: this.pendingIds.length,
+				reason: 'clear-pending'
+			};
+		}
+
+		if (this.syncInProgress) {
+			return {
+				success: false,
+				synced: 0,
+				remaining: this.pendingIds.length,
+				reason: 'already-running'
+			};
+		}
+
+		if (this.syncTimer) {
+			clearTimeout(this.syncTimer);
+			this.syncTimer = undefined;
+		}
+
+		this.syncInProgress = true;
+		let synced = 0;
+
+		try {
+			while (this.pendingIds.length > 0) {
+				const batch = this.pendingIds.slice(0, 50);
+				const success = await syncSeenPostsWithGitHub('add', batch);
+
+				if (!success) {
+					return {
+						success: false,
+						synced,
+						remaining: this.pendingIds.length,
+						reason: 'failed'
+					};
+				}
+
+				const sentIds = new Set(batch);
+				const previousCount = this.pendingIds.length;
+
+				this.pendingIds = this.pendingIds.filter(
+					(id) => !sentIds.has(id)
+				);
+
+				const completed = previousCount - this.pendingIds.length;
+				synced += completed;
+				this.savePendingIds();
+
+				if (completed === 0) {
+					return {
+						success: false,
+						synced,
+						remaining: this.pendingIds.length,
+						reason: 'failed'
+					};
+				}
+			}
+
+			return {
+				success: true,
+				synced,
+				remaining: 0
+			};
+		} catch (error) {
+			console.error('Manual seen-post sync failed:', error);
+
+			return {
+				success: false,
+				synced,
+				remaining: this.pendingIds.length,
+				reason: 'failed'
+			};
+		} finally {
+			this.syncInProgress = false;
+
+			if (this.pendingIds.length > 0) {
+				this.scheduleSync(1000);
+			}
+		}
+	}
+
+	async refreshFromGitHub(): Promise<boolean> {
+		if (!browser || this.syncInProgress) return false;
+
+		this.syncInProgress = true;
+
+		try {
+			const remoteIds = await this.fetchRemoteIds();
+
+			if (!remoteIds) return false;
+
+			await clearSeenPosts();
+
+			this.ids.clear();
+			this.sessionStartIds.clear();
+
+			for (const id of remoteIds) {
+				this.ids.add(id);
+				this.sessionStartIds.add(id);
+				await addSeenPost(id);
+			}
+
+			this.pendingIds = [];
+			this.savePendingIds();
+
+			if (this.syncTimer) {
+				clearTimeout(this.syncTimer);
+				this.syncTimer = undefined;
+			}
+
+			localStorage.removeItem(PENDING_CLEAR_KEY);
+
+			console.log(
+				`Refreshed ${remoteIds.length} seen-post IDs from GitHub.`
+			);
+
+			return true;
+		} catch (error) {
+			console.error('Failed to refresh seen posts from GitHub:', error);
+			return false;
+		} finally {
+			this.syncInProgress = false;
+		}
+	}
+
 	async loadIdb() {
 		if (!browser) return;
 
@@ -222,18 +371,13 @@ class SeenPostsState {
 				await this.restoreFromGitHub();
 			}
 
-			// Freeze the history that existed when this app session began.
-			// New views update ids, but never enter this snapshot.
 			this.sessionStartIds.clear();
 
 			for (const id of this.ids) {
 				this.sessionStartIds.add(id);
 			}
 
-			// The store is ready only after local and remote history
-			// have been loaded and the session snapshot has been created.
 			this.loaded = true;
-
 			this.scheduleSync();
 		} catch (error) {
 			console.error('Failed to load seen posts:', error);
