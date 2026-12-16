@@ -1,10 +1,10 @@
 {
   "status": "success",
   "queue_count": 0,
-  "last_attempt_at": "2026-12-16T17:31:29.244Z",
+  "last_attempt_at": "2026-12-16T19:13:03.440Z",
   "last_success_at": "2026-12-16T17:31:34.856Z",
-  "last_message": "Successfully sent 1 favourites.",
+  "last_message": "No posts waiting in the Discord queue.",
   "failed_post_id": null,
-  "completed_posts": 1,
+  "completed_posts": 0,
   "previous_post_completed": true
 }
