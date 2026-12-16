@@ -11,7 +11,7 @@ const simulateFailureAfterMetadata =
   process.env.SIMULATE_FAILURE_AFTER_METADATA === 'true';
 
 const dataDirectory = path.join(process.cwd(), 'data');
-const dataFile = path.join(dataDirectory, 'favourites.json');
+const dataFile = path.join(dataDirectory, 'discord-queue.json');
 const statusFile = path.join(dataDirectory, 'discord-status.json');
 
 const discordUrl =
@@ -47,10 +47,10 @@ if (typeof status.previous_post_completed !== 'boolean') {
   status.previous_post_completed = false;
 }
 
-function saveFavourites(favourites) {
+function saveQueue(queue) {
   fs.writeFileSync(
     dataFile,
-    JSON.stringify(favourites, null, 2) + '\n',
+    JSON.stringify(queue, null, 2) + '\n',
     'utf8'
   );
 }
@@ -63,9 +63,9 @@ function saveStatus() {
   );
 }
 
-function saveState(favourites) {
-  status.queue_count = favourites.length;
-  saveFavourites(favourites);
+function saveState(queue) {
+  status.queue_count = queue.length;
+  saveQueue(queue);
   saveStatus();
 }
 
@@ -80,7 +80,6 @@ function isHttpUrl(value) {
   }
 }
 
-// Preserve the existing URL queue, including media URLs.
 function getLinks(post) {
   const links = [
     ...(Array.isArray(post.links) ? post.links : []),
@@ -163,7 +162,6 @@ function getSpecialLinks(links) {
   }
 
   return {
-    kurosearch: `https://kurosearch.com/post?id=${links.length ? '' : ''}`,
     rule34,
     artistX
   };
@@ -232,7 +230,6 @@ function makePostMessage(post, links) {
 
   let message = lines.join('\n');
 
-  // Keep the message within Discord's content limit.
   if (message.length > 1950) {
     message = message.slice(0, 1940) + '\n…';
   }
@@ -441,8 +438,6 @@ async function sendDiscordPayload(payload, file = null) {
       );
 
       body = form;
-      // Do not manually set Content-Type.
-      // fetch supplies the multipart boundary.
     } else {
       headers['Content-Type'] = 'application/json';
       body = JSON.stringify(payload);
@@ -556,7 +551,6 @@ function prepareDelivery(post, message, links, media) {
     !existing ||
     existing.fingerprint !== fingerprint
   ) {
-    // Preserve successfully sent URL messages from the old format.
     const previousLinks =
       Array.isArray(existing?.sent_links)
         ? existing.sent_links
@@ -608,7 +602,7 @@ function commitQueueChanges() {
 
   execFileSync('git', [
     'add',
-    'data/favourites.json',
+    'data/discord-queue.json',
     'data/discord-status.json'
   ]);
 
@@ -637,6 +631,8 @@ function commitQueueChanges() {
 
   console.log('Updated Discord status and queue on GitHub.');
 }
+
+
 
 async function prepareHero(post, media) {
   // Try the original first, then sample, then thumbnail.
@@ -686,7 +682,7 @@ async function sendRemainingMedia(post, media, delivery, hero) {
 
     if (!file) {
       delivery.skipped_media.push(variant.key);
-      saveState(currentFavourites);
+      saveState(currentQueue);
       continue;
     }
 
@@ -696,7 +692,7 @@ async function sendRemainingMedia(post, media, delivery, hero) {
     );
 
     delivery.sent_media.push(variant.key);
-    saveState(currentFavourites);
+    saveState(currentQueue);
 
     console.log(
       `Sent ${variant.label} attachment for post ${post.id}.`
@@ -704,7 +700,7 @@ async function sendRemainingMedia(post, media, delivery, hero) {
   }
 }
 
-let currentFavourites = [];
+let currentQueue = [];
 
 async function main() {
   try {
@@ -713,47 +709,47 @@ async function main() {
     }
 
     if (fs.existsSync(dataFile)) {
-      currentFavourites = JSON.parse(
+      currentQueue = JSON.parse(
         fs.readFileSync(dataFile, 'utf8')
       );
     }
 
-    if (!Array.isArray(currentFavourites)) {
-      fail('favourites.json must contain a JSON array.');
+    if (!Array.isArray(currentQueue)) {
+      fail('discord-queue.json must contain a JSON array.');
     }
 
     status = {
       ...status,
       status: 'running',
-      queue_count: currentFavourites.length,
+      queue_count: currentQueue.length,
       last_attempt_at: new Date().toISOString(),
       last_message: 'Discord sending is in progress.',
       failed_post_id: null,
       completed_posts: 0
     };
 
-    saveState(currentFavourites);
+    saveState(currentQueue);
 
-    if (currentFavourites.length === 0) {
+    if (currentQueue.length === 0) {
       status.status = 'success';
-      status.last_message = 'No favourites waiting to be sent.';
-      saveState(currentFavourites);
+      status.last_message = 'No posts waiting in the Discord queue.';
+      saveState(currentQueue);
 
-      console.log('No favourites waiting to be sent.');
+      console.log('No posts waiting in the Discord queue.');
       return;
     }
 
     console.log(
-      `Found ${currentFavourites.length} queued favourites.`
+      `Found ${currentQueue.length} queued posts.`
     );
 
     let completedCount = 0;
 
-    while (currentFavourites.length > 0) {
-      const post = currentFavourites[0];
+    while (currentQueue.length > 0) {
+      const post = currentQueue[0];
 
       if (!post || !post.id) {
-        fail('Found a favourite with a missing post ID.');
+        fail('Found a queued post with a missing post ID.');
       }
 
       console.log(`Preparing Kurosearch post ${post.id}...`);
@@ -770,7 +766,7 @@ async function main() {
       );
 
       // Save checkpoint structure before sending anything.
-      saveState(currentFavourites);
+      saveState(currentQueue);
 
       // Preserve the separator between completed posts.
       if (
@@ -780,7 +776,7 @@ async function main() {
         await sendDiscordMessage(separator);
 
         delivery.separator_sent = true;
-        saveState(currentFavourites);
+        saveState(currentQueue);
       }
 
       // Download and attach the hero image to the metadata message.
@@ -797,7 +793,7 @@ async function main() {
         delivery.metadata_sent = true;
         delivery.hero_variant = hero?.variant.key || null;
 
-        saveState(currentFavourites);
+        saveState(currentQueue);
 
         console.log(
           `Main message sent for post ${post.id}.`
@@ -848,13 +844,13 @@ async function main() {
         await sendDiscordMessage(link);
 
         delivery.sent_links.push(link);
-        saveState(currentFavourites);
+        saveState(currentQueue);
 
         console.log(`URL sent for post ${post.id}.`);
       }
 
-      // All messages succeeded. Remove the favourite.
-      currentFavourites.shift();
+      // All messages succeeded. Remove the post from the queue.
+      currentQueue.shift();
 
       completedCount++;
 
@@ -866,20 +862,20 @@ async function main() {
       status.failed_post_id = null;
       status.previous_post_completed = true;
 
-      saveState(currentFavourites);
+      saveState(currentQueue);
 
       console.log(
-        `Post ${post.id} completed. ${currentFavourites.length} remaining.`
+        `Post ${post.id} completed. ${currentQueue.length} remaining.`
       );
     }
 
     status.status = 'success';
     status.last_message =
-      `Successfully sent ${completedCount} favourites.`;
+      `Successfully sent ${completedCount} posts.`;
 
     status.failed_post_id = null;
 
-    saveState(currentFavourites);
+    saveState(currentQueue);
 
     console.log(
       `Finished. Successfully sent ${completedCount} posts.`
@@ -888,17 +884,17 @@ async function main() {
     console.error('Discord sending stopped:', error.message);
 
     status.status = 'failure';
-    status.queue_count = currentFavourites.length;
+    status.queue_count = currentQueue.length;
     status.last_message = String(error.message);
     status.completed_posts =
       status.completed_posts || 0;
 
-    if (currentFavourites.length > 0) {
+    if (currentQueue.length > 0) {
       status.failed_post_id =
-        currentFavourites[0]?.id ?? null;
+        currentQueue[0]?.id ?? null;
     }
 
-    saveState(currentFavourites);
+    saveState(currentQueue);
 
     throw error;
   } finally {
