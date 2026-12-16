@@ -1,491 +1,607 @@
 
-import { browser } from '$app/env';
-import {
-	addSeenPost,
-	clearSeenPosts,
-	getAllSeenPostIds
-} from '#lib/indexeddb/idb';
-import {
-	hasGitHubToken,
-	syncSeenPostsWithGitHub,
-	uploadSeenPostsToGitHub,
-	refreshSeenPostsFromGitHub,
-	clearSeenPostsOnGitHub
-} from '#lib/github-favourites';
-import { SvelteSet } from 'svelte/reactivity';
+<script lang="ts" module>
+	const THEME_OPTIONS = Object.freeze({
+		'crimson dark': 'Dark',
+		'crimson light': 'Light',
+		'hotpink light': 'Bubblegum',
+		'hotpink dark': 'Dark Bubblegum',
+		'crimson coffee': 'Coffee',
+		'green rule34': 'Classic Rule34',
+		'white dark': 'Monochrome Dark',
+		'black light': 'Monochrome Light',
+		'purple purple': 'Purple',
+		'lynx dark': 'Lynx'
+	});
+</script>
 
-const PENDING_STORAGE_KEY = 'kurosearch_pending_seen_posts';
-const PENDING_CLEAR_KEY = 'kurosearch_pending_seen_posts_clear';
-const BATCH_SIZE = 25;
-const SYNC_DELAY = 15000;
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import ConfirmDialog from '#lib/components/kurosearch/dialog-confirm/ConfirmDialog.svelte';
+	import NumberInput from '#lib/components/pure/input-number/NumberInput.svelte';
+	import IconButton from '#lib/components/pure/button-icon/IconButton.svelte';
+	import Checkbox from '#lib/components/pure/checkbox/Checkbox.svelte';
+	import FlexRow from '#lib/components/pure/flex-row/FlexRow.svelte';
+	import TextInput from '#lib/components/pure/input-text/TextInput.svelte';
+	import PageGeneric from '#lib/components/pure/page-generic/PageGeneric.svelte';
+	import Preference from '#lib/components/pure/preference/Preference.svelte';
+	import Select from '#lib/components/pure/select/Select.svelte';
+	import TextButton from '#lib/components/pure/button-text/TextButton.svelte';
+	import { ALL_BLOCKING_GROUPS } from '#lib/logic/blocking-group-data';
+	import {
+		activeSupertags,
+		activeTags,
+		alwaysLoop,
+		autoplayFullscreenDelay,
+		autoplayFullscreenEnabled,
+		blockedContent,
+		cookiesAccepted,
+		dataSaver,
+		gifPreloadEnabled,
+		highResolutionEnabled,
+		pageNavigationEnabled,
+		resultColumns,
+		results,
+		tagsShortcut,
+		theme,
+		wideLayoutEnabled
+	} from '#lib/store';
+	import { semiPersistentStorage } from '#lib/store/generic/storage-semi.svelte';
+	import {
+		saveGitHubToken,
+		clearGitHubToken,
+		hasGitHubToken
+	} from '#lib/github-favourites';
+	import {
+		hideSeenPosts,
+		hideFavouritedPosts,
+		seenTrackingEnabled,
+		postFilteringEnabled
+	} from '#lib/store/post-filter.state.svelte';
+	import { seenPostsStore } from '#lib/store/seen-posts.state.svelte';
+	import { favouritePostsStore } from '#lib/store/favourite-posts.state.svelte';
 
-const GITHUB_SEEN_POSTS_URL =
-	'https://raw.githubusercontent.com/BotTime63/Kurosearch2Discord101/main/data/seen-posts.json';
+	let showResetDialog = $state(false);
+	let showClearSeenDialog = $state(false);
+	let showClearFavouritesDialog = $state(false);
 
-export interface SeenSyncResult {
-	success: boolean;
-	synced: number;
-	remaining: number;
-	reason?: 'missing-token' | 'clear-pending' | 'already-running' | 'failed';
-}
+	let githubTokenInput = $state('');
+	let githubTokenSaved = $state(false);
+	let githubTokenMessage = $state('');
 
-class SeenPostsState {
-	ids: SvelteSet<number>;
-	sessionStartIds: SvelteSet<number>;
-	loaded = $state(false);
+	let backupBusy = $state(false);
+	let seenBackupMessage = $state('');
+	let favouritesBackupMessage = $state('');
 
-	private pendingIds: number[] = [];
-	private syncTimer: ReturnType<typeof setTimeout> | undefined;
-	private syncInProgress = false;
+	onMount(() => {
+		githubTokenSaved = hasGitHubToken();
+	});
 
-	constructor() {
-		this.ids = new SvelteSet();
-		this.sessionStartIds = new SvelteSet();
-	}
-
-	private savePendingIds() {
-		if (!browser) return;
-
-		localStorage.setItem(
-			PENDING_STORAGE_KEY,
-			JSON.stringify(this.pendingIds)
-		);
-	}
-
-	private loadPendingIds() {
-		if (!browser) return;
-
-		try {
-			const saved = localStorage.getItem(PENDING_STORAGE_KEY);
-
-			if (!saved) return;
-
-			const parsed: unknown = JSON.parse(saved);
-
-			if (Array.isArray(parsed)) {
-				this.pendingIds = [
-					...new Set(
-						parsed.filter(
-							(id): id is number =>
-								Number.isSafeInteger(id) && id > 0
-						)
-					)
-				];
-			}
-		} catch (error) {
-			console.error('Failed to load pending seen posts:', error);
-		}
-	}
-
-	private async fetchRemoteIds(): Promise<number[] | null> {
-		try {
-			const response = await fetch(GITHUB_SEEN_POSTS_URL, {
-				cache: 'no-store'
-			});
-
-			if (!response.ok) {
-				throw new Error(
-					`GitHub restore failed with status ${response.status}`
-				);
-			}
-
-			const data: unknown = await response.json();
-
-			if (
-				typeof data !== 'object' ||
-				data === null ||
-				!('seen_post_ids' in data) ||
-				!Array.isArray(data.seen_post_ids)
-			) {
-				throw new Error('Invalid seen-post backup format.');
-			}
-
-			if (
-				!data.seen_post_ids.every(
-					(id) => Number.isSafeInteger(id) && id > 0
-				)
-			) {
-				throw new Error('GitHub backup contains invalid post IDs.');
-			}
-
-			return [...new Set(data.seen_post_ids as number[])];
-		} catch (error) {
-			console.error('Failed to retrieve seen posts from GitHub:', error);
-			return null;
-		}
-	}
-
-	private async restoreFromGitHub() {
-		const remoteIds = await this.fetchRemoteIds();
-
-		if (!remoteIds) return;
-
-		for (const id of remoteIds) {
-			if (!this.ids.has(id)) {
-				this.ids.add(id);
-				await addSeenPost(id);
-			}
-		}
-
-		console.log(`Restored ${remoteIds.length} seen-post IDs from GitHub.`);
-	}
-
-	private async processPendingClear(): Promise<boolean> {
-		if (!browser) return false;
-
-		const pendingClear =
-			localStorage.getItem(PENDING_CLEAR_KEY) === 'true';
-
-		if (!pendingClear) return false;
-
-		if (hasGitHubToken()) {
-			await clearSeenPostsOnGitHub();
-		}
-
-		const remoteIds = await this.fetchRemoteIds();
-
-		if (remoteIds && remoteIds.length === 0) {
-			localStorage.removeItem(PENDING_CLEAR_KEY);
-			console.log('GitHub seen-post history is now cleared.');
-			return false;
-		}
-
-		console.warn(
-			'GitHub seen-post history is still awaiting clearance. Old history will not be restored.'
-		);
-
-		return true;
-	}
-
-	private scheduleSync(delay = SYNC_DELAY) {
-		if (
-			!browser ||
-			!hasGitHubToken() ||
-			this.pendingIds.length === 0 ||
-			localStorage.getItem(PENDING_CLEAR_KEY) === 'true'
-		) {
+	function handleSaveGitHubToken() {
+		if (!githubTokenInput.trim()) {
+			githubTokenMessage = 'Please enter your GitHub token first.';
 			return;
 		}
 
-		if (this.syncTimer) clearTimeout(this.syncTimer);
-
-		this.syncTimer = setTimeout(() => {
-			this.syncTimer = undefined;
-			void this.syncPending();
-		}, delay);
+		saveGitHubToken(githubTokenInput);
+		githubTokenInput = '';
+		githubTokenSaved = true;
+		githubTokenMessage = 'GitHub token saved on this device.';
 	}
 
-	private async syncPending() {
-		if (
-			!browser ||
-			this.syncInProgress ||
-			!hasGitHubToken() ||
-			this.pendingIds.length === 0 ||
-			localStorage.getItem(PENDING_CLEAR_KEY) === 'true'
-		) {
-			return;
-		}
-
-		this.syncInProgress = true;
-
-		const batch = this.pendingIds.slice(0, 50);
-
-		try {
-			const success = await syncSeenPostsWithGitHub('add', batch);
-
-			if (success) {
-				const sentIds = new Set(batch);
-
-				this.pendingIds = this.pendingIds.filter(
-					(id) => !sentIds.has(id)
-				);
-
-				this.savePendingIds();
-
-				if (this.pendingIds.length > 0) {
-					this.scheduleSync(1000);
-				}
-			}
-		} catch (error) {
-			console.error('Failed to sync seen posts with GitHub:', error);
-		} finally {
-			this.syncInProgress = false;
-		}
+	function handleRemoveGitHubToken() {
+		clearGitHubToken();
+		githubTokenInput = '';
+		githubTokenSaved = false;
+		githubTokenMessage = 'GitHub token removed from this device.';
 	}
 
-	async syncNow(): Promise<SeenSyncResult> {
-		if (!browser) {
-			return { success: false, synced: 0, remaining: 0, reason: 'failed' };
-		}
-
+	async function handleSeenUpload() {
+		if (backupBusy) return;
 		if (!hasGitHubToken()) {
-			return {
-				success: false,
-				synced: 0,
-				remaining: this.pendingIds.length,
-				reason: 'missing-token'
-			};
+			seenBackupMessage = 'Save your GitHub token first.';
+			return;
 		}
 
-		if (localStorage.getItem(PENDING_CLEAR_KEY) === 'true') {
-			return {
-				success: false,
-				synced: 0,
-				remaining: this.pendingIds.length,
-				reason: 'clear-pending'
-			};
-		}
-
-		if (this.syncInProgress) {
-			return {
-				success: false,
-				synced: 0,
-				remaining: this.pendingIds.length,
-				reason: 'already-running'
-			};
-		}
-
-		if (this.syncTimer) {
-			clearTimeout(this.syncTimer);
-			this.syncTimer = undefined;
-		}
-
-		this.syncInProgress = true;
-		let synced = 0;
+		backupBusy = true;
+		seenBackupMessage = 'Uploading Seen Posts...';
 
 		try {
-			while (this.pendingIds.length > 0) {
-				const batch = this.pendingIds.slice(0, 50);
-				const success = await syncSeenPostsWithGitHub('add', batch);
-
-				if (!success) {
-					return {
-						success: false,
-						synced,
-						remaining: this.pendingIds.length,
-						reason: 'failed'
-					};
-				}
-
-				const sentIds = new Set(batch);
-				const previousCount = this.pendingIds.length;
-
-				this.pendingIds = this.pendingIds.filter(
-					(id) => !sentIds.has(id)
-				);
-
-				const completed = previousCount - this.pendingIds.length;
-				synced += completed;
-				this.savePendingIds();
-
-				if (completed === 0) {
-					return {
-						success: false,
-						synced,
-						remaining: this.pendingIds.length,
-						reason: 'failed'
-					};
-				}
-			}
-
-			return {
-				success: true,
-				synced,
-				remaining: 0
-			};
+			const success = await seenPostsStore.uploadAllToGitHub();
+			seenBackupMessage = success
+				? 'GitHub accepted the upload. Refresh after the workflow finishes to confirm.'
+				: 'Upload could not be started. Check your GitHub token and try again.';
 		} catch (error) {
-			console.error('Manual seen-post sync failed:', error);
-
-			return {
-				success: false,
-				synced,
-				remaining: this.pendingIds.length,
-				reason: 'failed'
-			};
+			console.error(error);
+			seenBackupMessage = 'Seen Posts upload failed.';
 		} finally {
-			this.syncInProgress = false;
-
-			if (this.pendingIds.length > 0) {
-				this.scheduleSync(1000);
-			}
+			backupBusy = false;
 		}
 	}
 
-	async uploadAllToGitHub(): Promise<boolean> {
-		if (!browser || !this.loaded || this.syncInProgress) return false;
+	async function handleSeenRefresh() {
+		if (backupBusy) return;
 
-		if (localStorage.getItem(PENDING_CLEAR_KEY) === 'true') {
-			window.alert('Finish the pending Clear operation before uploading.');
-			return false;
-		}
-
-		if (this.syncTimer) {
-			clearTimeout(this.syncTimer);
-			this.syncTimer = undefined;
-		}
-
-		this.syncInProgress = true;
+		backupBusy = true;
+		seenBackupMessage = 'Refreshing Seen Posts from GitHub...';
 
 		try {
-			const allIds = [...this.ids].sort((a, b) => a - b);
-			const success = await uploadSeenPostsToGitHub(allIds);
-
-			if (success) {
-				window.alert(
-					'GitHub accepted the Seen Posts upload. Refresh after the workflow finishes to confirm the backup.'
-				);
-			}
-
-			return success;
+			const success = await seenPostsStore.refreshFromGitHub();
+			seenBackupMessage = success
+				? 'Seen Posts refreshed from GitHub.'
+				: 'Refresh was not completed. Check for pending local changes or try again.';
+		} catch (error) {
+			console.error(error);
+			seenBackupMessage = 'Seen Posts refresh failed.';
 		} finally {
-			this.syncInProgress = false;
-
-			if (this.pendingIds.length > 0) {
-				this.scheduleSync(1000);
-			}
+			backupBusy = false;
 		}
 	}
 
-	async refreshFromGitHub(): Promise<boolean> {
-		if (!browser || this.syncInProgress) return false;
+	async function handleSeenClear() {
+		if (backupBusy) return;
 
-		if (localStorage.getItem(PENDING_CLEAR_KEY) === 'true') {
-			window.alert(
-				'Cannot refresh while a Clear operation is still pending.'
-			);
-			return false;
-		}
-
-		if (this.pendingIds.length > 0) {
-			window.alert(
-				'You have local Seen Posts changes waiting to upload. Upload them before refreshing.'
-			);
-			return false;
-		}
-
-		this.syncInProgress = true;
+		backupBusy = true;
+		seenBackupMessage = 'Clearing Seen Posts...';
 
 		try {
-			const remoteIds = await refreshSeenPostsFromGitHub();
+			const success = await seenPostsStore.clearAll();
+			seenBackupMessage = success
+				? 'Local Seen Posts history cleared. GitHub clearance will be retried if it is still pending.'
+				: 'Clear operation could not be completed. Try again.';
+		} catch (error) {
+			console.error(error);
+			seenBackupMessage = 'Seen Posts clear failed.';
+		} finally {
+			backupBusy = false;
+		}
+	}
 
-			if (!remoteIds) return false;
+	async function handleFavouritesUpload() {
+		if (backupBusy) return;
+		if (!hasGitHubToken()) {
+			favouritesBackupMessage = 'Save your GitHub token first.';
+			return;
+		}
 
-			await clearSeenPosts();
+		backupBusy = true;
+		favouritesBackupMessage = 'Uploading Favourited Posts...';
 
-			this.ids.clear();
-			this.sessionStartIds.clear();
+		try {
+			const success = await favouritePostsStore.uploadAllToGitHub();
+			favouritesBackupMessage = success
+				? 'GitHub accepted the upload. Refresh after the workflow finishes to confirm.'
+				: 'Upload could not be started. Check your GitHub token and try again.';
+		} catch (error) {
+			console.error(error);
+			favouritesBackupMessage = 'Favourited Posts upload failed.';
+		} finally {
+			backupBusy = false;
+		}
+	}
 
-			for (const id of remoteIds) {
-				this.ids.add(id);
-				this.sessionStartIds.add(id);
-				await addSeenPost(id);
-			}
+	async function handleFavouritesRefresh() {
+		if (backupBusy) return;
 
-			if (this.syncTimer) {
-				clearTimeout(this.syncTimer);
-				this.syncTimer = undefined;
-			}
+		backupBusy = true;
+		favouritesBackupMessage = 'Refreshing Favourited Posts from GitHub...';
 
-			console.log(
-				`Refreshed ${remoteIds.length} seen-post IDs from GitHub.`
-			);
+		try {
+			const success = await favouritePostsStore.refreshFromGitHub();
+			favouritesBackupMessage = success
+				? 'Favourited Posts refreshed from GitHub.'
+				: 'Refresh was not completed. Check for pending local changes or try again.';
+		} catch (error) {
+			console.error(error);
+			favouritesBackupMessage = 'Favourited Posts refresh failed.';
+		} finally {
+			backupBusy = false;
+		}
+	}
 
+	async function handleFavouritesClear() {
+		if (backupBusy) return;
+
+		backupBusy = true;
+		favouritesBackupMessage = 'Clearing Favourited Posts...';
+
+		try {
+			const success = await favouritePostsStore.clearAll();
+			favouritesBackupMessage = success
+				? 'GitHub accepted the clear operation. Refresh after the workflow finishes to confirm.'
+				: 'Clear operation was not completed.';
+		} catch (error) {
+			console.error(error);
+			favouritesBackupMessage = 'Favourited Posts clear failed.';
+		} finally {
+			backupBusy = false;
+		}
+	}
+
+	const reset = () => {
+		theme.reset();
+		semiPersistentStorage.localStorageEnabled = false;
+		blockedContent.reset();
+		alwaysLoop.reset();
+		resultColumns.reset();
+		cookiesAccepted.reset();
+		highResolutionEnabled.reset();
+		wideLayoutEnabled.reset();
+		gifPreloadEnabled.reset();
+		pageNavigationEnabled.reset();
+		autoplayFullscreenEnabled.reset();
+		autoplayFullscreenDelay.reset();
+		dataSaver.reset();
+		tagsShortcut.reset();
+
+		hideSeenPosts.reset();
+		hideFavouritedPosts.reset();
+		seenTrackingEnabled.reset();
+		postFilteringEnabled.reset();
+	};
+
+	let searchTerm = $state('');
+
+	const checkDisplay = (preferenceName: string): boolean => {
+		if (searchTerm.trim() === '') {
 			return true;
-		} catch (error) {
-			console.error('Failed to refresh seen posts from GitHub:', error);
-			return false;
-		} finally {
-			this.syncInProgress = false;
 		}
-	}
+		return preferenceName.toLowerCase().includes(searchTerm.toLowerCase());
+	};
+</script>
 
-	async loadIdb() {
-		if (!browser) return;
+<svelte:head>
+	<title>kurosearch - Preferences</title>
+	<meta
+		name="description"
+		content="Customize your kurosearch browsing experience however you like."
+	/>
+</svelte:head>
 
-		try {
-			const ids = await getAllSeenPostIds();
+<PageGeneric title="Preferences">
+	<Preference title="Search" description="Search for preferences by name.">
+		<FlexRow>
+			<TextInput
+				bind:value={searchTerm}
+				placeholder="Enter preference name"
+				class="mixin-outline"
+			/>
+			{#if searchTerm.trim() !== ''}
+				<IconButton
+					class="mixin-invisible"
+					onclick={() => {
+						searchTerm = '';
+					}}
+				>
+					<i class="codicon codicon-close"></i>
+				</IconButton>
+			{/if}
+		</FlexRow>
+	</Preference>
 
-			this.ids.clear();
+	<Preference
+		title="GitHub Personal Access Token"
+		display={checkDisplay('GitHub Personal Access Token')}
+		description="Save your GitHub token on this device so you don't need to enter it every time you sync favourites or send them to Discord."
+	>
+		<TextInput
+			bind:value={githubTokenInput}
+			type="password"
+			name="password"
+			autocomplete="current-password"
+			placeholder="Enter GitHub Personal Access Token"
+			class="mixin-outline"
+		/>
 
-			for (const id of ids) {
-				this.ids.add(id);
-			}
+		<FlexRow>
+			<TextButton
+				title="Save GitHub token"
+				class="mixin-accent"
+				onclick={handleSaveGitHubToken}
+			>
+				Save Token
+			</TextButton>
 
-			this.loadPendingIds();
+			{#if githubTokenSaved}
+				<TextButton
+					title="Remove GitHub token"
+					class="mixin-secondary"
+					onclick={handleRemoveGitHubToken}
+				>
+					Remove Token
+				</TextButton>
+			{/if}
+		</FlexRow>
 
-			const clearStillPending = await this.processPendingClear();
+		{#if githubTokenSaved}
+			<p><i class="codicon codicon-check"></i> A GitHub token is saved on this device.</p>
+		{:else}
+			<p>No GitHub token is currently saved.</p>
+		{/if}
 
-			if (!clearStillPending) {
-				await this.restoreFromGitHub();
-			}
+		{#if githubTokenMessage}
+			<p>{githubTokenMessage}</p>
+		{/if}
+	</Preference>
 
-			this.sessionStartIds.clear();
+	<Preference
+		title="Theme"
+		display={checkDisplay('Theme')}
+		description="Change the look of the app."
+	>
+		<Select bind:value={theme.value} options={THEME_OPTIONS} />
+	</Preference>
 
-			for (const id of this.ids) {
-				this.sessionStartIds.add(id);
-			}
+	<Preference
+		title="Save Tags & Posts"
+		display={checkDisplay('Save Tags & Posts')}
+		description="Save active tags and posts between sessions. Note: This does not work well if you use multipe tabs frequently."
+	>
+		<Checkbox
+			id="checkbox-localstorage-enabled"
+			bind:checked={semiPersistentStorage.localStorageEnabled}>Save</Checkbox
+		>
+		<FlexRow>
+			<TextButton title="Reset Posts" class="mixin-secondary" onclick={() => results.reset()}>
+				Reset Posts
+			</TextButton>
+			<TextButton
+				title="Reset Tags"
+				class="mixin-secondary"
+				onclick={() => {
+					activeTags.reset();
+					activeSupertags.reset();
+				}}
+			>
+				Reset Tags
+			</TextButton>
+		</FlexRow>
+	</Preference>
 
-			this.loaded = true;
-			this.scheduleSync();
-		} catch (error) {
-			console.error('Failed to load seen posts:', error);
-		}
-	}
+	<Preference
+		title="Blocked Content"
+		display={checkDisplay('Blocked Content')}
+		description="Completely prevent certain types of posts without cluttering your search."
+	>
+		<div>
+			{#each ALL_BLOCKING_GROUPS as groupName}
+				<Checkbox id={`checkbox-${groupName}`} bind:checked={blockedContent.value[groupName]}>
+					{groupName}
+				</Checkbox>
+			{/each}
+		</div>
+	</Preference>
 
-	markSeen(id: number) {
-		if (!browser || !this.loaded || this.ids.has(id)) return;
+	<Preference
+		title="Post Filtering"
+		display={checkDisplay('Post Filtering')}
+		description="Temporarily disable both Hide Seen and Hide Favourited without deleting your history or changing either individual setting."
+	>
+		<Checkbox id="checkbox-post-filtering" bind:checked={postFilteringEnabled.value}>
+			Enable post filtering
+		</Checkbox>
+	</Preference>
 
-		this.ids.add(id);
-		void addSeenPost(id);
+	<Preference
+		title="Hide Seen Posts"
+		display={checkDisplay('Hide Seen Posts')}
+		description="Hide posts you've already viewed. Your seen history is kept even when this is disabled."
+	>
+		<Checkbox id="checkbox-hide-seen" bind:checked={hideSeenPosts.value}>
+			Hide seen posts
+		</Checkbox>
+	</Preference>
 
-		if (!this.pendingIds.includes(id)) {
-			this.pendingIds.push(id);
-			this.savePendingIds();
-		}
+	<Preference
+		title="Hide Favourited Posts"
+		display={checkDisplay('Hide Favourited Posts')}
+		description="Hide posts you've added to your favourites. Your favourites are not deleted."
+	>
+		<Checkbox id="checkbox-hide-favourited" bind:checked={hideFavouritedPosts.value}>
+			Hide favourited posts
+		</Checkbox>
+	</Preference>
 
-		if (this.pendingIds.length >= BATCH_SIZE) {
-			this.scheduleSync(0);
-		} else {
-			this.scheduleSync();
-		}
-	}
+	<Preference
+		title="Seen Tracking"
+		display={checkDisplay('Seen Tracking')}
+		description="Record posts as seen when you view them. Turning this off keeps your existing seen history but stops recording new posts."
+	>
+		<Checkbox id="checkbox-seen-tracking" bind:checked={seenTrackingEnabled.value}>
+			Track seen posts
+		</Checkbox>
+	</Preference>
 
-	async clearAll(): Promise<boolean> {
-		if (!browser || !this.loaded || this.syncInProgress) return false;
+	<Preference
+		title="Seen Posts Backup"
+		display={checkDisplay('Seen Posts Backup')}
+		description="Manage the Seen Posts history stored on this device and its separate GitHub backup."
+	>
+		<FlexRow>
+			<TextButton
+				title="Upload Seen Posts to GitHub"
+				class="mixin-accent"
+				onclick={handleSeenUpload}
+			>
+				Upload
+			</TextButton>
+			<TextButton
+				title="Refresh Seen Posts from GitHub"
+				class="mixin-secondary"
+				onclick={handleSeenRefresh}
+			>
+				Refresh
+			</TextButton>
+			<TextButton
+				title="Clear Seen Posts"
+				class="mixin-secondary"
+				onclick={() => (showClearSeenDialog = true)}
+			>
+				Clear
+			</TextButton>
+		</FlexRow>
+		{#if seenBackupMessage}
+			<p>{seenBackupMessage}</p>
+		{/if}
+	</Preference>
 
-		if (this.syncTimer) {
-			clearTimeout(this.syncTimer);
-			this.syncTimer = undefined;
-		}
+	<Preference
+		title="Favourited Posts Backup"
+		display={checkDisplay('Favourited Posts Backup')}
+		description="Manage your personal favourites stored on this device and their separate GitHub backup. This does not delete the Discord delivery queue."
+	>
+		<FlexRow>
+			<TextButton
+				title="Upload Favourited Posts to GitHub"
+				class="mixin-accent"
+				onclick={handleFavouritesUpload}
+			>
+				Upload
+			</TextButton>
+			<TextButton
+				title="Refresh Favourited Posts from GitHub"
+				class="mixin-secondary"
+				onclick={handleFavouritesRefresh}
+			>
+				Refresh
+			</TextButton>
+			<TextButton
+				title="Clear Favourited Posts"
+				class="mixin-secondary"
+				onclick={() => (showClearFavouritesDialog = true)}
+			>
+				Clear
+			</TextButton>
+		</FlexRow>
+		{#if favouritesBackupMessage}
+			<p>{favouritesBackupMessage}</p>
+		{/if}
+	</Preference>
 
-		this.syncInProgress = true;
+	<Preference
+		title="Loop Videos"
+		display={checkDisplay('Loop Videos')}
+		description="By default only videos with the 'loop' tag are looped. When this setting is enabled, all videos are looped."
+	>
+		<Checkbox id="checkbox-always-loop" bind:checked={alwaysLoop.value}>Always Loop</Checkbox>
+	</Preference>
 
-		try {
-			localStorage.setItem(PENDING_CLEAR_KEY, 'true');
+	<Preference
+		title="Autoscroll in Fullscreen"
+		display={checkDisplay('Autoscroll in Fullscreen')}
+		description="When enabled, fullscreen view will scroll automatically."
+	>
+		<FlexRow>
+			<Checkbox id="checkbox-fullscreen-autplay" bind:checked={autoplayFullscreenEnabled.value}>
+				Scroll automatically
+			</Checkbox>
+			<NumberInput bind:value={autoplayFullscreenDelay.value} min={1} max={60} step={1} />
+			<span> After {autoplayFullscreenDelay.value} seconds</span>
+		</FlexRow>
+	</Preference>
 
-			await clearSeenPosts();
+	<Preference
+		title="Result layout"
+		display={checkDisplay('Result layout')}
+		description="Choose how results are arranged."
+	>
+		<FlexRow>
+			<NumberInput min={1} max={10} step={1} bind:value={resultColumns.value} />
+			<Checkbox id="checkbox-wide-layout" bind:checked={wideLayoutEnabled.value}>
+				Extend horizontally
+			</Checkbox>
+		</FlexRow>
+	</Preference>
 
-			this.ids.clear();
-			this.sessionStartIds.clear();
-			this.pendingIds = [];
-			this.savePendingIds();
+	<Preference
+		title="Page Navigation"
+		display={checkDisplay('Page Navigation')}
+		description="Navigate using pages instead of infinite scrolling."
+	>
+		<Checkbox id="checkbox-page-navigation" bind:checked={pageNavigationEnabled.value}>
+			Use page navigation
+		</Checkbox>
+	</Preference>
 
-			if (hasGitHubToken()) {
-				const accepted = await clearSeenPostsOnGitHub();
+	<Preference
+		title="Higher Resolution"
+		display={checkDisplay('Higher Resolution')}
+		description="When enabled, the app will always load the highest resolution available. This causes increased network consumption and can impact performance."
+	>
+		<Checkbox id="checkbox-high-resolution-enabled" bind:checked={highResolutionEnabled.value}>
+			Enable high resolution
+		</Checkbox>
+	</Preference>
 
-				if (accepted) {
-					console.log('GitHub accepted the Seen Posts clear operation.');
-				}
-			}
+	<Preference
+		title="Data Saver"
+		display={checkDisplay('Data Saver')}
+		description="When enabled, the app will only load comics on demand."
+	>
+		<Checkbox id="checkbox-high-resolution-enabled" bind:checked={dataSaver.value}>
+			Enable data saver
+		</Checkbox>
+	</Preference>
 
-			return true;
-		} catch (error) {
-			console.error('Failed to clear seen posts:', error);
-			return false;
-		} finally {
-			this.syncInProgress = false;
-		}
-	}
-}
+	<Preference
+		title="Gif Preload"
+		display={checkDisplay('Gif Preload')}
+		description="When enabled, GIFs will load faster if you have a powerful internet connection but consume more bandwidth. Do not enable with limited bandwidth."
+	>
+		<Checkbox id="checkbox-gif-preload-enabled" bind:checked={gifPreloadEnabled.value}>
+			Preload GIFs
+		</Checkbox>
+	</Preference>
 
-export const seenPostsStore = new SeenPostsState();
+	<Preference
+		title="[LEGACY] Open tags on click"
+		display={checkDisplay('[LEGACY] Open tags on click')}
+		description="When enabled, clicking a post will immediately display the tags. This confilicts with other features. Use at your own risk."
+	>
+		<Checkbox id="checkbox-tags-shortcut" bind:checked={tagsShortcut.value}>
+			Open tags on click
+		</Checkbox>
+	</Preference>
+
+	<Preference
+		title="Reset preferences"
+		display={checkDisplay('Reset preferences')}
+		description="Undo all customizations and return to default values."
+	>
+		<TextButton
+			title="Reset preferences"
+			class="mixin-accent"
+			onclick={() => {
+				showResetDialog = true;
+			}}
+		>
+			Reset
+		</TextButton>
+	</Preference>
+</PageGeneric>
+
+<ConfirmDialog
+	bind:open={showResetDialog}
+	title="Reset Preferences"
+	warning="This will reset all your settings to default values. Are you sure you want to do that?"
+	labelConfirm="Yes, reset"
+	labelCancel="Cancel"
+	onconfirm={reset}
+/>
+
+<ConfirmDialog
+	bind:open={showClearSeenDialog}
+	title="Clear Seen History"
+	warning="This will permanently clear your saved seen-post history on this device and request that its GitHub backup be cleared. Are you sure?"
+	labelConfirm="Yes, clear history"
+	labelCancel="Cancel"
+	onconfirm={handleSeenClear}
+/>
+
+<ConfirmDialog
+	bind:open={showClearFavouritesDialog}
+	title="Clear Favourited Posts"
+	warning="This will clear your personal favourites from this device and request that the GitHub backup be cleared. It will NOT delete your Discord delivery queue. Are you sure?"
+	labelConfirm="Yes, clear favourites"
+	labelCancel="Cancel"
+	onconfirm={handleFavouritesClear}
+/>
