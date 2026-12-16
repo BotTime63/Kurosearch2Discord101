@@ -5,12 +5,14 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Add seen posts or clear history
+        description: Choose the seen-posts operation
         required: true
         type: choice
         options:
           - add
+          - upload
           - clear
+
       post_ids_json:
         description: JSON array of seen post IDs
         required: false
