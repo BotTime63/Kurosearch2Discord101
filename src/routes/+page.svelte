@@ -1,7 +1,7 @@
 
 <script lang="ts">
 	import LayoutMobile from '#lib/components/kurosearch/layout-mobile/LayoutMobile.svelte';
-	import { keybindsVideo } from '#lib/logic/keybinds/keyboard-utils';
+	import { keybindsVideo, keybindSearch } from '#lib/logic/keybinds/keyboard-utils';
 	import { getFirstPage } from '#lib/logic/search.svelte';
 	import { onMount } from 'svelte';
 	import LynxMain from './LynxMain.svelte';
@@ -17,7 +17,6 @@
 	import TextButton from '#lib/components/pure/button-text/TextButton.svelte';
 	import Checkbox from '#lib/components/pure/checkbox/Checkbox.svelte';
 	import ConfirmDialog from '#lib/components/kurosearch/dialog-confirm/ConfirmDialog.svelte';
-	import { keybindSearch } from '#lib/logic/keybinds/keyboard-utils';
 	import { activateSuggestion, fetchCombinedSuggestions } from '#lib/logic/suggestions.svelte';
 	import Loading from '#lib/components/kurosearch/loading/Loading.svelte';
 
@@ -241,47 +240,61 @@
 		</div>
 
 		<div class="browsing-controls">
-			<strong class="browsing-controls-title">Browsing Controls</strong>
-
-			<div class="browsing-toggle-list">
-				<Checkbox
-					id="main-post-filtering"
-					bind:checked={postFilteringEnabled.value}
-				>
-					Enable Post Filtering
-				</Checkbox>
-
-				<Checkbox
-					id="main-hide-seen"
-					bind:checked={hideSeenPosts.value}
-				>
-					Hide Seen Posts
-				</Checkbox>
-
-				<Checkbox
-					id="main-hide-favourited"
-					bind:checked={hideFavouritedPosts.value}
-				>
-					Hide Favourited Posts
-				</Checkbox>
-
-				<Checkbox
-					id="main-seen-tracking"
-					bind:checked={seenTrackingEnabled.value}
-				>
-					Track Seen Posts
-				</Checkbox>
+			<div class="browsing-controls-heading">
+				<div>
+					<strong class="browsing-controls-title">Browsing Controls</strong>
+					<p class="browsing-controls-subtitle">Customize what appears in your feed.</p>
+				</div>
+				<span class="controls-icon codicon codicon-sliders" aria-hidden="true"></span>
 			</div>
 
-			<TextButton
-				title="Clear seen history"
-				class="mixin-secondary"
-				onclick={() => {
-					showClearSeenDialog = true;
-				}}
+			<div class="browsing-toggle-list">
+				<div class="toggle-card toggle-filtering">
+					<Checkbox
+						id="main-post-filtering"
+						bind:checked={postFilteringEnabled.value}
+					>
+						Enable Post Filtering
+					</Checkbox>
+				</div>
+
+				<div class="toggle-card toggle-seen">
+					<Checkbox
+						id="main-hide-seen"
+						bind:checked={hideSeenPosts.value}
+					>
+						Hide Seen Posts
+					</Checkbox>
+				</div>
+
+				<div class="toggle-card toggle-favourited">
+					<Checkbox
+						id="main-hide-favourited"
+						bind:checked={hideFavouritedPosts.value}
+					>
+						Hide Favourited Posts
+					</Checkbox>
+				</div>
+
+				<div class="toggle-card toggle-tracking">
+					<Checkbox
+						id="main-seen-tracking"
+						bind:checked={seenTrackingEnabled.value}
+					>
+						Track Seen Posts
+					</Checkbox>
+				</div>
+			</div>
+
+			<button
+				class="clear-seen-button"
+				type="button"
+				title="Permanently clear your seen-post history"
+				onclick={() => (showClearSeenDialog = true)}
 			>
+				<span class="codicon codicon-trash" aria-hidden="true"></span>
 				Clear Seen History
-			</TextButton>
+			</button>
 		</div>
 
 		{#if actionMessage}
@@ -411,9 +424,7 @@
 		font-size: 18px;
 		cursor: pointer;
 		-webkit-tap-highlight-color: transparent;
-		transition:
-			background 0.15s ease,
-			transform 0.1s ease;
+		transition: background 0.15s ease, transform 0.1s ease;
 	}
 
 	.quick-action:active:not(:disabled) {
@@ -426,7 +437,8 @@
 		cursor: not-allowed;
 	}
 
-	.quick-action:focus-visible {
+	.quick-action:focus-visible,
+	.clear-seen-button:focus-visible {
 		outline: 2px solid var(--accent);
 		outline-offset: 2px;
 	}
@@ -435,23 +447,109 @@
 		width: 100%;
 		max-width: 560px;
 		box-sizing: border-box;
-		padding: 12px;
+		padding: 14px;
 		border: 1px solid var(--background-2);
 		border-radius: var(--border-radius-large);
 		background: var(--background-1);
+		box-shadow: 0 4px 14px rgb(0 0 0 / 8%);
+	}
+
+	.browsing-controls-heading {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 12px;
+		margin-bottom: 14px;
 	}
 
 	.browsing-controls-title {
 		display: block;
-		margin-bottom: 10px;
 		font-size: var(--text-size-large);
+	}
+
+	.browsing-controls-subtitle {
+		margin: 4px 0 0;
+		color: var(--text);
+		opacity: 0.65;
+		font-size: var(--text-size-small);
+	}
+
+	.controls-icon {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 36px;
+		height: 36px;
+		flex-shrink: 0;
+		border-radius: 10px;
+		background: var(--background-2);
+		font-size: 17px;
 	}
 
 	.browsing-toggle-list {
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
-		margin-bottom: 12px;
+		gap: 9px;
+		margin-bottom: 13px;
+	}
+
+	.toggle-card {
+		padding: 11px 12px;
+		border: 1px solid transparent;
+		border-radius: 10px;
+		transition: filter 0.15s ease, border-color 0.15s ease;
+	}
+
+	.toggle-card:hover {
+		filter: brightness(1.08);
+	}
+
+	.toggle-filtering {
+		background: rgb(100 116 139 / 13%);
+		border-color: rgb(100 116 139 / 30%);
+	}
+
+	.toggle-seen {
+		background: rgb(139 92 246 / 13%);
+		border-color: rgb(139 92 246 / 35%);
+	}
+
+	.toggle-favourited {
+		background: rgb(236 72 153 / 12%);
+		border-color: rgb(236 72 153 / 32%);
+	}
+
+	.toggle-tracking {
+		background: rgb(34 197 94 / 12%);
+		border-color: rgb(34 197 94 / 32%);
+	}
+
+	.clear-seen-button {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 9px;
+		width: 100%;
+		min-height: 44px;
+		padding: 10px 14px;
+		border: 1px solid rgb(239 68 68 / 45%);
+		border-radius: 10px;
+		background: rgb(239 68 68 / 12%);
+		color: #ef6464;
+		font: inherit;
+		font-size: var(--text-size-small);
+		font-weight: 650;
+		cursor: pointer;
+		transition: background 0.15s ease, transform 0.1s ease;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	.clear-seen-button:hover {
+		background: rgb(239 68 68 / 20%);
+	}
+
+	.clear-seen-button:active {
+		transform: scale(0.985);
 	}
 
 	.action-message {
@@ -548,7 +646,11 @@
 		}
 
 		.browsing-controls {
-			padding: 11px;
+			padding: 12px;
+		}
+
+		.toggle-card {
+			padding: 12px 10px;
 		}
 
 		.discord-status {
@@ -561,7 +663,9 @@
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		.quick-action {
+		.quick-action,
+		.toggle-card,
+		.clear-seen-button {
 			transition: none;
 		}
 	}
