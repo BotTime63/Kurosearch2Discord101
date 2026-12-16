@@ -25,7 +25,15 @@
 
 			if (!seenPostsStore.loaded || !favouritePostsStore.loaded) return true;
 
-			if (hideSeenPosts.value && seenPostsStore.ids.has(post.id)) return false;
+			// Only hide posts that were already seen when this app session began.
+			// Newly viewed posts remain visible until the next app session.
+			if (
+				hideSeenPosts.value &&
+				seenPostsStore.sessionStartIds.has(post.id)
+			) {
+				return false;
+			}
+
 			if (hideFavouritedPosts.value && favouritePostsStore.ids.has(post.id)) return false;
 
 			return true;
