@@ -1,6 +1,5 @@
 
 <script lang="ts">
-	import { untrack } from 'svelte';
 	import { getPostId } from '#lib/logic/id-utils';
 	import { pauseVideo, targetVideo } from '#lib/store/active-video.svelte';
 	import FullscreenPost from '../post-fullscreen/FullscreenPost.svelte';
@@ -29,40 +28,6 @@
 	let fullscreenIndex = $state<undefined | number>(undefined);
 	let fullscreenCurrentTime = $state<undefined | number>(undefined);
 
-	// Keep a snapshot of seen posts as they enter the current results.
-	// Newly viewed posts won't disappear from the list immediately.
-	let seenAtResultStart = $state<Set<string>>(new Set());
-	const knownPostIds = new Set<string>();
-
-	$effect(() => {
-		const posts = results.value.posts;
-
-		if (!seenPostsStore.loaded) return;
-
-		const currentPostIds = new Set(posts.map((post) => post.id));
-
-		// A cleared or replaced result set starts a new filtering snapshot.
-		const resultsChanged =
-			posts.length === 0 ||
-			[...knownPostIds].some((id) => !currentPostIds.has(id));
-
-		if (resultsChanged) {
-			knownPostIds.clear();
-			seenAtResultStart = new Set(untrack(() => seenPostsStore.ids));
-		}
-
-		// Also capture posts added later through pagination.
-		for (const post of posts) {
-			if (!knownPostIds.has(post.id)) {
-				knownPostIds.add(post.id);
-
-				if (untrack(() => seenPostsStore.ids.has(post.id))) {
-					seenAtResultStart.add(post.id);
-				}
-			}
-		}
-	});
-
 	const displayedPosts = $derived(
 		results.value.posts
 			.map((post, index) => ({ post, index }))
@@ -71,8 +36,21 @@
 
 				if (!seenPostsStore.loaded || !favouritePostsStore.loaded) return true;
 
-				if (hideSeenPosts.value && seenAtResultStart.has(post.id)) return false;
-				if (hideFavouritedPosts.value && favouritePostsStore.ids.has(post.id)) return false;
+				// Only hide posts that were already seen when this app session began.
+				// Newly viewed posts remain visible until the next app session.
+				if (
+					hideSeenPosts.value &&
+					seenPostsStore.sessionStartIds.has(post.id)
+				) {
+					return false;
+				}
+
+				if (
+					hideFavouritedPosts.value &&
+					favouritePostsStore.ids.has(post.id)
+				) {
+					return false;
+				}
 
 				return true;
 			})
