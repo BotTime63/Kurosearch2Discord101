@@ -1,10 +1,10 @@
 {
   "status": "success",
-  "queue_count": 3,
-  "last_attempt_at": "2026-12-26T00:43:55.919Z",
-  "last_success_at": "2026-12-26T00:44:01.669Z",
-  "last_message": "Successfully sent 1 posts.",
+  "queue_count": 0,
+  "last_attempt_at": "2026-12-26T01:08:32.339Z",
+  "last_success_at": "2026-12-26T01:08:54.960Z",
+  "last_message": "Successfully sent 3 posts.",
   "failed_post_id": null,
-  "completed_posts": 1,
+  "completed_posts": 3,
   "previous_post_completed": true
 }
