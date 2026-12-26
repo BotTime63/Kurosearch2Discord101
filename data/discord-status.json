@@ -1,6 +1,6 @@
 {
   "status": "success",
-  "queue_count": 2,
+  "queue_count": 3,
   "last_attempt_at": "2026-12-26T01:08:32.339Z",
   "last_success_at": "2026-12-26T01:08:54.960Z",
   "last_message": "Successfully sent 3 posts.",
