@@ -1,8 +1,8 @@
 {
   "status": "success",
-  "queue_count": 1,
-  "last_attempt_at": "2026-12-26T00:18:22.696Z",
-  "last_success_at": "2026-12-26T00:18:27.396Z",
+  "queue_count": 0,
+  "last_attempt_at": "2026-12-26T00:22:04.692Z",
+  "last_success_at": "2026-12-26T00:22:09.149Z",
   "last_message": "Successfully sent 1 posts.",
   "failed_post_id": null,
   "completed_posts": 1,
