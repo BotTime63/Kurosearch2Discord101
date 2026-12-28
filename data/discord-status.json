@@ -1,7 +1,7 @@
 {
   "status": "success",
   "queue_count": 0,
-  "last_attempt_at": "2026-12-27T23:21:41.819Z",
+  "last_attempt_at": "2026-12-28T03:36:35.236Z",
   "last_success_at": "2026-12-26T21:08:02.264Z",
   "last_message": "No posts waiting in the Discord queue.",
   "failed_post_id": null,
